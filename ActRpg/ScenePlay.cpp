@@ -1,32 +1,152 @@
-#include "ScenePlay.h"
+ï»¿#include "ScenePlay.h"
 #include "App.h"
-#include "glc2d.h"
+#include "GameInput.h"
+#include "GameSound.h"
+#include "GraphicEngine.h"
 #include "ScenePlayResult.h"
+#include "glc2d.h"
+
+#include <Windows.h>
+#include <cstdio>
+#include <cmath>
+
+namespace
+{
+	//í•˜ë‹¨ ì½˜ì†” ë†’ì´ (ì½˜ì†” ì´ë¯¸ì§€ì˜ ì›ë³¸ ë†’ì´ì™€ ê°™ë‹¤)
+	const float HUD_HEIGHT = 150.0f;
+
+	//ì½˜ì†” ì´ë¯¸ì§€ë¥¼ ë§Œë“  ê¸°ì¤€ ë„ˆë¹„
+	const float HUD_BASE_WIDTH = 960.0f;
+
+	//ì½˜ì†” ì•ˆìª½ í™ˆ ìœ„ì¹˜ (ì½˜ì†” ì´ë¯¸ì§€ ê¸°ì¤€ ì¢Œí‘œ)
+	const float MINIMAP_X = 14.0f;
+	const float MINIMAP_Y = 16.0f;
+	const float MINIMAP_W = 130.0f;
+	const float MINIMAP_H = 126.0f;
+
+	const float INFO_X = 168.0f;
+	const float INFO_Y = 16.0f;
+	const float INFO_W = 430.0f;
+	const float INFO_H = 126.0f;
+
+	const float CMD_X = 622.0f;
+	const float CMD_Y = 16.0f;
+
+	//ìŠ¤í…Œì´ì§€ ì‹œì‘ ë°°ë„ˆë¥¼ ë³´ì—¬ì£¼ëŠ” ì‹œê°„
+	const unsigned long long BANNER_TIME = 2200;
+
+	//í”¼ê²© ë¶‰ì€ íš¨ê³¼ ì§€ì† ì‹œê°„
+	const unsigned long long HIT_FLASH_TIME = 220;
+
+	//ìŠ¤í…Œì´ì§€ë¥¼ ë„˜ì–´ê°ˆ ë•Œ íšŒë³µëŸ‰
+	const int STAGE_CLEAR_HEAL = 40;
+
+	//ì´ì•Œ í•œ ë°œë‹¹ ë°ë¯¸ì§€
+	const int BULLET_DAMAGE = 25;
+
+	//ííŒ© í•˜ë‚˜ê°€ íšŒë³µì‹œí‚¤ëŠ” ì²´ë ¥
+	const int HEALPACK_AMOUNT = 25;
+
+	//ííŒ©ì´ í™”ë©´ì— ê·¸ë ¤ì§€ëŠ” í¬ê¸°
+	const float HEALPACK_SIZE = 26.0f;
+
+	//ìŠ¤í…Œì´ì§€ ì´ë¦„
+	const char* g_stageName[4] =
+	{
+		"",
+		"FORWARD BARRACKS",
+		"HYDRALISK NEST",
+		"ULTRALISK CAVERN"
+	};
+}
 
 ScenePlay::ScenePlay()
 {
 	m_message = "Scene Play";
 }
 
-//ÇÃ·¹ÀÌ È­¸é ÃÊ±âÈ­
+//í”Œë ˆì´ í™”ë©´ ì´ˆê¸°í™”
 int ScenePlay::Init()
 {
-	//¸¶¸° ÁØºñ
+	//ê¸€ê¼´ ì¤€ë¹„ (í•œ ë²ˆë§Œ ìƒì„±)
+	if (m_fontBig == -1)
+	{
+		m_fontBig = g2_FontCreate("netmarble Medium", 44);
+	}
+
+	if (m_fontBody == -1)
+	{
+		m_fontBody = g2_FontCreate("netmarble Medium", 22);
+	}
+
+	if (m_fontSmall == -1)
+	{
+		m_fontSmall = g2_FontCreate("netmarble Medium", 15);
+	}
+
+	//ì½˜ì†” UI ì´ë¯¸ì§€
+	m_txConsole =
+		g2_TextureLoad("resource/ui/console.png", 0);
+
+	m_txResourcePlate =
+		g2_TextureLoad("resource/ui/plate_resource.png", 0);
+
+	m_txCmdButton =
+		g2_TextureLoad("resource/ui/cmd_button.png", 0);
+
+	m_txIconMineral =
+		g2_TextureLoad("resource/ui/icon_mineral.png", 0);
+
+	m_txIconGas =
+		g2_TextureLoad("resource/ui/icon_gas.png", 0);
+
+	m_txIconSupply =
+		g2_TextureLoad("resource/ui/icon_supply.png", 0);
+
+	m_txCrosshair =
+		g2_TextureLoad("resource/ui/crosshair.png", 0);
+
+	m_txVignette =
+		g2_TextureLoad("resource/ui/vignette_hit.png", 0);
+
+	//ííŒ© ì´ë¯¸ì§€
+	m_txHealPack =
+		g2_TextureLoad("resource/ui/healpack.png", 0);
+
+	//ì´ˆìƒí™”ë¡œ ë§ˆë¦° ì´ë¯¸ì§€ í•œ ì¥ì„ ì“´ë‹¤
+	m_txPortrait =
+		g2_TextureLoad("resource/character/marine/move/move_01.png", 0);
+
+	//ë§ˆë¦° ì¤€ë¹„
 	m_player.Init();
-	//HP UI¿ë ÀÛÀº ÆùÆ® »ı¼º
-	m_fontHp = g2_FontCreate("netmarble Medium", 28);
-	//Stage 1ºÎÅÍ ½ÃÀÛ
+
+	m_killCount = 0;
+	m_effectCount = 0;
+
+	m_playStartTime = GetTickCount64();
+
+	m_healPackCount = 0;
+
+	//ì „ì¥ì—ì„œëŠ” ì¡°ì¤€ì ë§Œ ë³´ì´ê²Œ OS ì»¤ì„œë¥¼ ìˆ¨ê¸´ë‹¤
+	g2_SetCursorShow(0);
+
+	//ì „íˆ¬ ë°°ê²½ìŒ
+	GameSound::PlayBgm(
+		GameSound::SND_BGM_BATTLE
+	);
+
+	//Stage 1ë¶€í„° ì‹œì‘
 	LoadStage(1);
 
 	return 0;
 }
 
-//ÇöÀç ½ºÅ×ÀÌÁö¿¡ ¸Â´Â ¸ó½ºÅÍ »ı¼º
+//í˜„ì¬ ìŠ¤í…Œì´ì§€ì— ë§ëŠ” ëª¬ìŠ¤í„° ë°°ì¹˜
 void ScenePlay::SpawnStageMobs()
 {
 	m_mobCount = 0;
 
-	//Stage 1 Àú±Û¸µ
+	//Stage 1 ì €ê¸€ë§
 	if (m_currentStage == 1)
 	{
 		float positions[12][2] =
@@ -62,7 +182,7 @@ void ScenePlay::SpawnStageMobs()
 		m_mobCount = 12;
 	}
 
-	//Stage 2 È÷µå¶ó
+	//Stage 2 íˆë“œë¼
 	else if (m_currentStage == 2)
 	{
 		float positions[8][2] =
@@ -93,34 +213,51 @@ void ScenePlay::SpawnStageMobs()
 		m_mobCount = 8;
 	}
 
-	//Stage 3 ¿ïÆ®¶ó º¸½º
+	//Stage 3 ìš¸íŠ¸ë¼ ë³´ìŠ¤ ì…‹
 	else if (m_currentStage == 3)
 	{
-		m_mobs[0].Init(
-			MobType::ULTRALISK
-		);
+		float positions[3][2] =
+		{
+			{ m_mapWidth * 0.70f, m_mapHeight * 0.28f },
+			{ m_mapWidth * 0.78f, m_mapHeight * 0.52f },
+			{ m_mapWidth * 0.70f, m_mapHeight * 0.74f }
+		};
 
-		m_mobs[0].SetPosition(
-			m_mapWidth * 0.68f,
-			m_mapHeight * 0.50f
-		);
+		for (int i = 0; i < 3; i++)
+		{
+			m_mobs[i].Init(
+				MobType::ULTRALISK
+			);
 
-		m_mobCount = 1;
+			m_mobs[i].SetPosition(
+				positions[i][0],
+				positions[i][1]
+			);
+		}
+
+		m_mobCount = 3;
+
+		//ë³´ìŠ¤ ë“±ì¥ í¬íš¨
+		GameSound::Play(
+			GameSound::SND_ULTRA_ROAR
+		);
 	}
 }
 
-//½ºÅ×ÀÌÁö ºÒ·¯¿À±â
+//ìŠ¤í…Œì´ì§€ ë¶ˆëŸ¬ì˜¤ê¸°
 void ScenePlay::LoadStage(int stage)
 {
-	//±âÁ¸ ¸ó½ºÅÍ »óÅÂ Á¤¸®
+	//ê¸°ì¡´ ëª¬ìŠ¤í„° ìƒíƒœ ì •ë¦¬
 	for (int i = 0; i < m_mobCount; i++)
 	{
 		m_mobs[i].Destroy();
 	}
 
 	m_mobCount = 0;
+	m_effectCount = 0;
+	m_healPackCount = 0;
 
-	//±âÁ¸ ¸Ê ÇØÁ¦
+	//ê¸°ì¡´ ë§µ í•´ì œ
 	if (m_txMap != -1)
 	{
 		g2_TextureRelease(
@@ -132,34 +269,36 @@ void ScenePlay::LoadStage(int stage)
 
 	m_currentStage = stage;
 
-	//Stage 1 ¸Ê
+	m_stageEnterTime = GetTickCount64();
+
+	//Stage 1 ë§µ
 	if (stage == 1)
 	{
 		m_txMap =
 			g2_TextureLoad(
-				"resource/BG/BG_stage1.png"
+				"resource/BG/BG_stage1.png", 0
 			);
 	}
 
-	//Stage 2 ¸Ê
+	//Stage 2 ë§µ
 	else if (stage == 2)
 	{
 		m_txMap =
 			g2_TextureLoad(
-				"resource/BG/BG_stage2.png"
+				"resource/BG/BG_stage2.png", 0
 			);
 	}
 
-	//Stage 3 ¸Ê
+	//Stage 3 ë§µ
 	else
 	{
 		m_txMap =
 			g2_TextureLoad(
-				"resource/BG/BG_stage3.png"
+				"resource/BG/BG_stage3.png", 0
 			);
 	}
 
-	//ÇöÀç ¸Ê ½ÇÁ¦ Å©±â
+	//í˜„ì¬ ë§µ ì‹¤ì œ í¬ê¸°
 	m_mapWidth =
 		(float)g2_TextureWidth(
 			m_txMap
@@ -170,20 +309,20 @@ void ScenePlay::LoadStage(int stage)
 			m_txMap
 		);
 
-	//»õ ½ºÅ×ÀÌÁö ½ÃÀÛ À§Ä¡
+	//ë§µ ì™¼ìª½ì—ì„œ ì‹œì‘
 	m_player.SetPosition(
 		150.0f,
 		m_mapHeight * 0.5f
 	);
 
-	//Ä«¸Ş¶ó ÃÊ±âÈ­
+	//ì¹´ë©”ë¼ ì´ˆê¸°í™”
 	m_cameraX = 0.0f;
 	m_cameraY = 0.0f;
 
-	//Ãæµ¹¹Ú½º ÃÊ±âÈ­
+	//ì¶©ëŒë°•ìŠ¤ ì´ˆê¸°í™”
 	m_collisionCount = 0;
 
-	//À§ÂÊ º®
+	//ìœ„ìª½ ë²½
 	m_collisionBoxes[m_collisionCount++] =
 	{
 		0.0f,
@@ -192,7 +331,7 @@ void ScenePlay::LoadStage(int stage)
 		80.0f
 	};
 
-	//¿ŞÂÊ º®
+	//ì™¼ìª½ ë²½
 	m_collisionBoxes[m_collisionCount++] =
 	{
 		0.0f,
@@ -201,7 +340,7 @@ void ScenePlay::LoadStage(int stage)
 		m_mapHeight
 	};
 
-	//¾Æ·¡ÂÊ º®
+	//ì•„ë˜ìª½ ë²½
 	m_collisionBoxes[m_collisionCount++] =
 	{
 		0.0f,
@@ -210,7 +349,7 @@ void ScenePlay::LoadStage(int stage)
 		80.0f
 	};
 
-	//Stage 1°ú Stage 2´Â ¿À¸¥ÂÊ Ãâ±¸°¡ ÀÖÀ½
+	//Stage 1ê³¼ Stage 2ëŠ” ì˜¤ë¥¸ìª½ì— ì¶œêµ¬ë¥¼ ë‚¨ê¸´ë‹¤
 	if (stage < 3)
 	{
 		float exitCenterY =
@@ -219,7 +358,7 @@ void ScenePlay::LoadStage(int stage)
 		float exitHalfHeight =
 			85.0f;
 
-		//¿À¸¥ÂÊ À§ÂÊ º®
+		//ì˜¤ë¥¸ìª½ ìœ„ìª½ ë²½
 		m_collisionBoxes[m_collisionCount++] =
 		{
 			m_mapWidth - 80.0f,
@@ -228,7 +367,7 @@ void ScenePlay::LoadStage(int stage)
 			exitCenterY - exitHalfHeight
 		};
 
-		//¿À¸¥ÂÊ ¾Æ·¡ÂÊ º®
+		//ì˜¤ë¥¸ìª½ ì•„ë˜ìª½ ë²½
 		m_collisionBoxes[m_collisionCount++] =
 		{
 			m_mapWidth - 80.0f,
@@ -239,7 +378,7 @@ void ScenePlay::LoadStage(int stage)
 	}
 	else
 	{
-		//Stage 3Àº º¸½º¸ÊÀÌ¶ó Ãâ±¸ ¾øÀ½
+		//Stage 3ì€ ë³´ìŠ¤ë§µì´ë¼ ì¶œêµ¬ ì—†ìŒ
 		m_collisionBoxes[m_collisionCount++] =
 		{
 			m_mapWidth - 80.0f,
@@ -249,10 +388,10 @@ void ScenePlay::LoadStage(int stage)
 		};
 	}
 
-	//Stage 1 Àü¿ë Àå¾Ö¹°
+	//Stage 1 ì „ìš© ì¥ì• ë¬¼
 	if (stage == 1)
 	{
-		//¹è·°
+		//ë°°ëŸ­
 		m_collisionBoxes[m_collisionCount++] =
 		{
 			205.0f,
@@ -261,7 +400,7 @@ void ScenePlay::LoadStage(int stage)
 			270.0f
 		};
 
-		//¹ÙÀ§
+		//ë°”ìœ„
 		m_collisionBoxes[m_collisionCount++] =
 		{
 			435.0f,
@@ -287,15 +426,261 @@ void ScenePlay::LoadStage(int stage)
 		};
 	}
 
-	//Stage 2´Â ÇöÀç ³»ºÎ Àå¾Ö¹° ¾øÀÌ ¿Ü°û º®¸¸ »ç¿ë
+	//Stage 2ëŠ” í˜„ì¬ ë‚´ë¶€ ì¥ì• ë¬¼ ì—†ì´ ì™¸ê³½ ë²½ë§Œ ì‚¬ìš©
 
-	//ÇöÀç ½ºÅ×ÀÌÁö ¸ó½ºÅÍ »ı¼º
+	//í˜„ì¬ ìŠ¤í…Œì´ì§€ ëª¬ìŠ¤í„° ìƒì„±
 	SpawnStageMobs();
+}
+
+//ì‚´ì•„ìˆëŠ” ëª¬ìŠ¤í„° ìˆ˜
+int ScenePlay::GetAliveMobCount() const
+{
+	int count = 0;
+
+	for (int i = 0; i < m_mobCount; i++)
+	{
+		if (!m_mobs[i].IsDead())
+		{
+			count++;
+		}
+	}
+
+	return count;
+}
+
+//ëª¬ìŠ¤í„°ë¼ë¦¬ ê²¹ì¹˜ì§€ ì•Šë„ë¡ ì‚´ì§ ë°€ì–´ë‚¸ë‹¤
+void ScenePlay::SeparateMobs()
+{
+	for (int i = 0; i < m_mobCount; i++)
+	{
+		if (m_mobs[i].IsDead())
+		{
+			continue;
+		}
+
+		for (int j = i + 1; j < m_mobCount; j++)
+		{
+			if (m_mobs[j].IsDead())
+			{
+				continue;
+			}
+
+			float dx =
+				m_mobs[j].GetCenterX() - m_mobs[i].GetCenterX();
+
+			float dy =
+				m_mobs[j].GetCenterY() - m_mobs[i].GetCenterY();
+
+			//ê²¹ì¹¨ íŒì •ì— ì“¸ ìµœì†Œ ê±°ë¦¬
+			float minDistance =
+				(m_mobs[i].GetCollisionWidth()
+					+ m_mobs[j].GetCollisionWidth()) * 0.42f;
+
+			float distance =
+				sqrtf(dx * dx + dy * dy);
+
+			if (distance >= minDistance)
+			{
+				continue;
+			}
+
+			//ì™„ì „íˆ ê²¹ì³ ìˆìœ¼ë©´ ì„ì˜ ë°©í–¥ìœ¼ë¡œ ë¯¼ë‹¤
+			if (distance < 0.001f)
+			{
+				dx = 1.0f;
+				dy = 0.0f;
+				distance = 1.0f;
+			}
+
+			float push =
+				(minDistance - distance) * 0.5f;
+
+			dx /= distance;
+			dy /= distance;
+
+			m_mobs[i].PushBy(-dx * push, -dy * push);
+			m_mobs[j].PushBy(dx * push, dy * push);
+		}
+	}
+}
+
+//ëª…ì¤‘ íš¨ê³¼ ì¶”ê°€
+void ScenePlay::AddHitEffect(float x, float y, float size)
+{
+	if (m_effectCount >= MAX_EFFECTS)
+	{
+		return;
+	}
+
+	PlayEffect& effect =
+		m_effects[m_effectCount];
+
+	effect.x = x;
+	effect.y = y;
+	effect.life = 0.18f;
+	effect.maxLife = 0.18f;
+	effect.size = size;
+
+	m_effectCount++;
+}
+
+//ëª…ì¤‘ íš¨ê³¼ ê°±ì‹ 
+void ScenePlay::UpdateEffects(float deltaTime)
+{
+	for (int i = m_effectCount - 1; i >= 0; i--)
+	{
+		m_effects[i].life -= deltaTime;
+
+		if (m_effects[i].life <= 0.0f)
+		{
+			//ë§ˆì§€ë§‰ íš¨ê³¼ë¥¼ ë‹¹ê²¨ì„œ ì§€ìš´ë‹¤
+			m_effects[i] = m_effects[m_effectCount - 1];
+			m_effectCount--;
+		}
+	}
+}
+
+//ííŒ© ë–¨ì–´ëœ¨ë¦¬ê¸°
+void ScenePlay::DropHealPack(float x, float y)
+{
+	if (m_healPackCount >= MAX_HEALPACKS)
+	{
+		return;
+	}
+
+	HealPack& pack =
+		m_healPacks[m_healPackCount];
+
+	pack.x = x;
+	pack.y = y;
+	pack.amount = HEALPACK_AMOUNT;
+	pack.active = true;
+
+	m_healPackCount++;
+}
+
+//ë§ˆë¦°ì´ ííŒ©ì„ ë°Ÿì•˜ëŠ”ì§€ í™•ì¸
+void ScenePlay::UpdateHealPacks()
+{
+	if (m_player.IsDead())
+	{
+		return;
+	}
+
+	float playerX = m_player.GetX();
+	float playerY = m_player.GetY();
+
+	float playerW = m_player.GetCollisionWidth();
+	float playerH = m_player.GetCollisionHeight();
+
+	for (int i = 0; i < m_healPackCount; i++)
+	{
+		if (!m_healPacks[i].active)
+		{
+			continue;
+		}
+
+		float packX =
+			m_healPacks[i].x - HEALPACK_SIZE * 0.5f;
+
+		float packY =
+			m_healPacks[i].y - HEALPACK_SIZE * 0.5f;
+
+		//ì‚¬ê°í˜•ë¼ë¦¬ ê²¹ì¹˜ëŠ”ì§€ ê²€ì‚¬
+		if (
+			playerX < packX + HEALPACK_SIZE &&
+			playerX + playerW > packX &&
+			playerY < packY + HEALPACK_SIZE &&
+			playerY + playerH > packY
+			)
+		{
+			//ì²´ë ¥ì´ ê°€ë“ ì°¨ ìˆìœ¼ë©´ ê·¸ëŒ€ë¡œ ë‘”ë‹¤
+			if (
+				m_player.GetHP()
+				>= m_player.GetMaxHP()
+				)
+			{
+				continue;
+			}
+
+			m_player.Heal(
+				m_healPacks[i].amount
+			);
+
+			m_healPacks[i].active = false;
+
+			GameSound::Play(
+				GameSound::SND_HEAL_PICKUP
+			);
+		}
+	}
+}
+
+//ííŒ© ì¶œë ¥
+void ScenePlay::RenderHealPacks()
+{
+	if (m_txHealPack == -1)
+	{
+		return;
+	}
+
+	float sourceW =
+		(float)g2_TextureWidth(m_txHealPack);
+
+	float sourceH =
+		(float)g2_TextureHeight(m_txHealPack);
+
+	if (sourceW <= 0.0f || sourceH <= 0.0f)
+	{
+		return;
+	}
+
+	float drawSize =
+		HEALPACK_SIZE * m_cameraZoom;
+
+	VEC2 scale{
+		drawSize / sourceW,
+		drawSize / sourceH
+	};
+
+	//ì‹œê°„ì— ë”°ë¼ ì‚´ì§ ìœ„ì•„ë˜ë¡œ ì›€ì§ì´ê²Œ í•œë‹¤
+	float bob =
+		sinf((float)GetTickCount64() * 0.005f) * 3.0f;
+
+	for (int i = 0; i < m_healPackCount; i++)
+	{
+		if (!m_healPacks[i].active)
+		{
+			continue;
+		}
+
+		VEC2 position{
+			(m_healPacks[i].x - m_cameraX) * m_cameraZoom
+				- drawSize * 0.5f,
+
+			(m_healPacks[i].y - m_cameraY) * m_cameraZoom
+				- drawSize * 0.5f + bob
+		};
+
+		g2_Draw2D(
+			m_txHealPack,
+			nullptr,
+			&position,
+			&scale
+		);
+	}
 }
 
 int ScenePlay::Update()
 {
-	//¸¶¸° ÀÌµ¿
+	//ESCë¡œ ì¢…ë£Œ
+	if (GetGameInput()->GetKeyState(VK_ESCAPE))
+	{
+		PostQuitMessage(0);
+		return 0;
+	}
+
+	//ë§ˆë¦° ì´ë™
 	m_player.UpdateMovement(
 		m_collisionBoxes,
 		m_collisionCount,
@@ -303,10 +688,10 @@ int ScenePlay::Update()
 		m_mapHeight
 	);
 
-	//Ä«¸Ş¶ó ÀÌµ¿
+	//ì¹´ë©”ë¼ ì´ë™
 	UpdateCamera();
 
-	//¸¶¸° Á¶ÁØ°ú »ç°İ
+	//ë§ˆë¦° ì¡°ì¤€ê³¼ ì‚¬ê²©
 	m_player.UpdateCombat(
 		m_cameraX,
 		m_cameraY,
@@ -315,7 +700,7 @@ int ScenePlay::Update()
 		m_collisionCount
 	);
 
-	//ÇÁ·¹ÀÓ ½Ã°£
+	//í”„ë ˆì„ ì‹œê°„
 	float deltaTime =
 		g_pApp->GetGameTime()->GetDeltaTime()
 		/ 1000.0f;
@@ -325,10 +710,10 @@ int ScenePlay::Update()
 		deltaTime = 0.05f;
 	}
 
-	//¸ğµç ¸ó½ºÅÍ Ã³¸®
+	//ëª¨ë“  ëª¬ìŠ¤í„° ì²˜ë¦¬
 	for (int i = 0; i < m_mobCount; i++)
 	{
-		//¸ó½ºÅÍ ÀÌµ¿°ú °ø°İ
+		//ëª¬ìŠ¤í„° ì´ë™ê³¼ ê³µê²©
 		m_mobs[i].Update(
 			&m_player,
 			deltaTime,
@@ -336,42 +721,90 @@ int ScenePlay::Update()
 			m_collisionCount
 		);
 
-		//»ì¾ÆÀÖ´Â ¸ó½ºÅÍ¸¸ ÃÑ¾Ë ÇÇ°İ Ã³¸®
+		//ì‚´ì•„ìˆëŠ” ëª¬ìŠ¤í„°ë§Œ ì´ì•Œ í”¼ê²© ì²˜ë¦¬
 		if (!m_mobs[i].IsDead())
 		{
+			float hitX[16];
+			float hitY[16];
+
 			int hitCount =
 				m_player.CheckBulletHit(
 					m_mobs[i].GetX(),
 					m_mobs[i].GetY(),
 					m_mobs[i].GetCollisionWidth(),
-					m_mobs[i].GetCollisionHeight()
+					m_mobs[i].GetCollisionHeight(),
+					hitX,
+					hitY,
+					16
 				);
 
-			//ÃÑ¾Ë ÇÑ ¹ß´ç 25 µ¥¹ÌÁö
 			if (hitCount > 0)
 			{
-				m_mobs[i].Damage(
-					hitCount * 25
+				//ëª…ì¤‘ íš¨ê³¼ì™€ ì†Œë¦¬
+				int effectCount =
+					hitCount < 16 ? hitCount : 16;
+
+				for (int h = 0; h < effectCount; h++)
+				{
+					AddHitEffect(hitX[h], hitY[h], 16.0f);
+				}
+
+				GameSound::PlayThrottled(
+					GameSound::SND_BULLET_HIT,
+					70
 				);
+
+				m_mobs[i].Damage(
+					hitCount * BULLET_DAMAGE
+				);
+
+				//ë°©ê¸ˆ ì£½ì—ˆìœ¼ë©´ ì²˜ì¹˜ ìˆ˜ ì¦ê°€
+				if (m_mobs[i].IsDead())
+				{
+					m_killCount++;
+
+					//í™•ë¥ ì— ë”°ë¼ ííŒ©ì„ ë‚¨ê¸´ë‹¤
+					if (m_mobs[i].TakeHealPackDrop())
+					{
+						DropHealPack(
+							m_mobs[i].GetCenterX(),
+							m_mobs[i].GetCenterY()
+						);
+					}
+				}
 			}
 		}
 	}
 
-	//¸¶¸° Ã¼·ÂÀÌ 0ÀÌ¸é °ÔÀÓ¿À¹ö
-	if (m_player.GetHP() <= 0)
-	{
-		ScenePlayResult::SetResult(
-			false
-		);
+	//ëª¬ìŠ¤í„° ê²¹ì¹¨ ì •ë¦¬
+	SeparateMobs();
 
-		g_pApp->ChangeScene(
-			GAME_PHASE::SCENE_PLAYRESULT
-		);
+	//ííŒ© íšë“ ì²˜ë¦¬
+	UpdateHealPacks();
+
+	//í™”ë©´ íš¨ê³¼ ê°±ì‹ 
+	UpdateEffects(deltaTime);
+
+	//ë§ˆë¦°ì´ ì£½ìœ¼ë©´ ì‚¬ë§ ì—°ì¶œì´ ëë‚œ ë’¤ ê²°ê³¼ í™”ë©´ìœ¼ë¡œ
+	if (m_player.IsDead())
+	{
+		if (m_player.IsDeathAnimFinished())
+		{
+			ScenePlayResult::SetResult(
+				false,
+				m_killCount,
+				(int)((GetTickCount64() - m_playStartTime) / 1000)
+			);
+
+			g_pApp->ChangeScene(
+				GAME_PHASE::SCENE_PLAYRESULT
+			);
+		}
 
 		return 0;
 	}
 
-	//Stage 1°ú 2´Â ¿À¸¥ÂÊ Ãâ±¸·Î ´ÙÀ½ ½ºÅ×ÀÌÁö ÀÌµ¿
+	//Stage 1ê³¼ 2ëŠ” ì˜¤ë¥¸ìª½ ì¶œêµ¬ë¡œ ë‹¤ìŒ ìŠ¤í…Œì´ì§€ ì´ë™
 	if (m_currentStage < 3)
 	{
 		float exitCenterY =
@@ -379,13 +812,20 @@ int ScenePlay::Update()
 
 		if (
 			m_player.GetX()
-	> m_mapWidth - 130.0f &&
+				> m_mapWidth - 130.0f &&
 			m_player.GetY()
 				> exitCenterY - 90.0f &&
 			m_player.GetY()
-			< exitCenterY + 90.0f
+				< exitCenterY + 90.0f
 			)
 		{
+			//ë‹¤ìŒ ìŠ¤í…Œì´ì§€ë¡œ ë„˜ì–´ê°€ë©° ì²´ë ¥ì„ ì¡°ê¸ˆ íšŒë³µ
+			GameSound::Play(
+				GameSound::SND_STAGE_CLEAR
+			);
+
+			m_player.Heal(STAGE_CLEAR_HEAL);
+
 			LoadStage(
 				m_currentStage + 1
 			);
@@ -394,20 +834,30 @@ int ScenePlay::Update()
 		}
 	}
 
-	//Stage 3 º¸½º Ã³Ä¡ È®ÀÎ
+	//Stage 3 ë³´ìŠ¤ ì²˜ì¹˜ í™•ì¸
 	if (
 		m_currentStage == 3 &&
 		m_mobCount > 0
 		)
 	{
-		bool bossDead =
-			m_mobs[0].IsDead();
+		//ìš¸íŠ¸ë¼ ì…‹ì„ ëª¨ë‘ ì£½ì´ë©´ ê²Œì„ í´ë¦¬ì–´
+		bool allBossDead = true;
 
-		//¿ïÆ®¶ó¸¦ Á×ÀÌ¸é °ÔÀÓ Å¬¸®¾î
-		if (bossDead)
+		for (int i = 0; i < m_mobCount; i++)
+		{
+			if (!m_mobs[i].IsDead())
+			{
+				allBossDead = false;
+				break;
+			}
+		}
+
+		if (allBossDead)
 		{
 			ScenePlayResult::SetResult(
-				true
+				true,
+				m_killCount,
+				(int)((GetTickCount64() - m_playStartTime) / 1000)
 			);
 
 			g_pApp->ChangeScene(
@@ -421,14 +871,15 @@ int ScenePlay::Update()
 	return 0;
 }
 
-//Ä«¸Ş¶ó ÀÌµ¿
+//ì¹´ë©”ë¼ ì´ë™
 void ScenePlay::UpdateCamera()
 {
 	float screenWidth =
 		(float)g2_GetScnW();
 
+	//ì½˜ì†”ì´ ì°¨ì§€í•˜ëŠ” ì•„ë˜ìª½ì„ ë¹¼ê³  ì „ì¥ë§Œ ê¸°ì¤€ìœ¼ë¡œ ì‚¼ëŠ”ë‹¤
 	float screenHeight =
-		(float)g2_GetScnH();
+		(float)g2_GetScnH() - HUD_HEIGHT;
 
 	float cameraViewWidth =
 		screenWidth / m_cameraZoom;
@@ -436,13 +887,13 @@ void ScenePlay::UpdateCamera()
 	float cameraViewHeight =
 		screenHeight / m_cameraZoom;
 
-	//¸¶¸°À» Áß½ÉÀ¸·Î Ä«¸Ş¶ó ÀÌµ¿
+	//ë§ˆë¦°ì„ ì¤‘ì‹¬ìœ¼ë¡œ ì¹´ë©”ë¼ ì´ë™
 	m_cameraX =
-		m_player.GetX()
+		m_player.GetCenterX()
 		- cameraViewWidth * 0.5f;
 
 	m_cameraY =
-		m_player.GetY()
+		m_player.GetCenterY()
 		- cameraViewHeight * 0.5f;
 
 	float maxCameraX =
@@ -484,22 +935,22 @@ void ScenePlay::UpdateCamera()
 	}
 }
 
-//°ÔÀÓ È­¸é Ãâ·Â
-int ScenePlay::Render()
+//ì „ì¥ ë Œë”ë§
+void ScenePlay::RenderWorld()
 {
-	//¸Ê È­¸é À§Ä¡
+	//ë§µ í™”ë©´ ìœ„ì¹˜
 	VEC2 mapPosition{
 		-m_cameraX * m_cameraZoom,
 		-m_cameraY * m_cameraZoom
 	};
 
-	//¸Ê È®´ë
+	//ë§µ í™•ëŒ€
 	VEC2 mapScale{
 		m_cameraZoom,
 		m_cameraZoom
 	};
 
-	//¸Ê Ãâ·Â
+	//ë§µ ì¶œë ¥
 	g2_Draw2D(
 		m_txMap,
 		nullptr,
@@ -507,7 +958,17 @@ int ScenePlay::Render()
 		&mapScale
 	);
 
-	//¸ó½ºÅÍ Ãâ·Â
+	//ì‹œì²´ë¶€í„° ë¨¼ì € ê¹”ì•„ ì¤€ë‹¤
+	for (int i = 0; i < m_mobCount; i++)
+	{
+		m_mobs[i].RenderCorpse(
+			m_cameraX,
+			m_cameraY,
+			m_cameraZoom
+		);
+	}
+
+	//ì‚´ì•„ìˆëŠ” ëª¬ìŠ¤í„°
 	for (int i = 0; i < m_mobCount; i++)
 	{
 		m_mobs[i].Render(
@@ -517,111 +978,819 @@ int ScenePlay::Render()
 		);
 	}
 
-	//¸¶¸° Ãâ·Â
+	//ííŒ©
+	RenderHealPacks();
+
+	//ë§ˆë¦°
 	m_player.Render(
 		m_cameraX,
 		m_cameraY,
 		m_cameraZoom
 	);
-	//¸¶¸° HP UI Ãâ·Â
+
+	//ëª…ì¤‘ íš¨ê³¼
+	for (int i = 0; i < m_effectCount; i++)
 	{
-		int hp =
-			m_player.GetHP();
+		float ratio =
+			m_effects[i].life / m_effects[i].maxLife;
 
-		int maxHp =
-			m_player.GetMaxHP();
+		float size =
+			m_effects[i].size * (1.4f - ratio * 0.5f) * m_cameraZoom;
 
-		float hpRatio =
-			(float)hp / (float)maxHp;
+		float x =
+			(m_effects[i].x - m_cameraX) * m_cameraZoom
+			- size * 0.5f;
 
-		//Ã¼·Â¿¡ µû¶ó ±ÛÀÚ »ö º¯°æ
-		unsigned long hpColor =
-			0xFF00FF00;
+		float y =
+			(m_effects[i].y - m_cameraY) * m_cameraZoom
+			- size * 0.5f;
 
-		if (hpRatio <= 0.3f)
-		{
-			hpColor =
-				0xFFFF4444;
-		}
-		else if (hpRatio <= 0.6f)
-		{
-			hpColor =
-				0xFFFFFF00;
-		}
-
-		//20Ä­Â¥¸® Ã¼·Â¹Ù
-		const int barCount = 20;
-
-		int filledCount =
-			(int)(hpRatio * barCount);
-
-		char hpBar[64] = {};
-
-		int index = 0;
-
-		hpBar[index++] = '[';
-
-		for (int i = 0; i < barCount; i++)
-		{
-			if (i < filledCount)
-			{
-				hpBar[index++] = '#';
-			}
-			else
-			{
-				hpBar[index++] = '-';
-			}
-		}
-
-		hpBar[index++] = ']';
-		hpBar[index] = '\0';
-
-		char hpText[128];
-
-		sprintf_s(
-			hpText,
-			"HP %s %d / %d",
-			hpBar,
-			hp,
-			maxHp
-		);
-
-		//È­¸é ¿ŞÂÊ ¾Æ·¡¿¡ °íÁ¤ Ãâ·Â
-		g2_FontDrawText(
-			m_fontHp,
-			{ 20, g2_GetScnH() - 55 },
-			hpColor,
-			hpText
+		GraphicEngine::DrawRect(
+			x, y, size, size,
+			GraphicEngine::UI_YELLOW
 		);
 	}
+
+	//ëª¬ìŠ¤í„° ì²´ë ¥ ë°” (ë‹¤ì¹œ ì ë§Œ)
+	for (int i = 0; i < m_mobCount; i++)
+	{
+		if (m_mobs[i].IsDead())
+		{
+			continue;
+		}
+
+		if (m_mobs[i].GetHP() >= m_mobs[i].GetMaxHP())
+		{
+			continue;
+		}
+
+		float barWidth =
+			m_mobs[i].GetCollisionWidth() * m_cameraZoom;
+
+		float barX =
+			(m_mobs[i].GetX() - m_cameraX) * m_cameraZoom;
+
+		float barY =
+			(m_mobs[i].GetY() - m_cameraY) * m_cameraZoom
+			- 10.0f;
+
+		float ratio =
+			(float)m_mobs[i].GetHP()
+			/ (float)m_mobs[i].GetMaxHP();
+
+		GraphicEngine::DrawRect(
+			barX, barY, barWidth, 5.0f,
+			GraphicEngine::UI_BLACK
+		);
+
+		GraphicEngine::DrawRect(
+			barX + 1.0f, barY + 1.0f,
+			(barWidth - 2.0f) * ratio, 3.0f,
+			ratio > 0.5f
+			? GraphicEngine::UI_GREEN
+			: GraphicEngine::UI_RED
+		);
+	}
+}
+
+//ì½˜ì†” ì™¼ìª½ ë¯¸ë‹ˆë§µ
+void ScenePlay::RenderMinimap(
+	float x,
+	float y,
+	float width,
+	float height
+)
+{
+	if (m_mapWidth <= 0.0f || m_mapHeight <= 0.0f)
+	{
+		return;
+	}
+
+	//ë§µ ë¹„ìœ¨ì„ ìœ ì§€í•œ ì±„ ë¯¸ë‹ˆë§µ ì˜ì—­ì— ë§ì¶˜ë‹¤
+	float scaleX = width / m_mapWidth;
+	float scaleY = height / m_mapHeight;
+
+	float scale =
+		scaleX < scaleY ? scaleX : scaleY;
+
+	float drawW = m_mapWidth * scale;
+	float drawH = m_mapHeight * scale;
+
+	float baseX = x + (width - drawW) * 0.5f;
+	float baseY = y + (height - drawH) * 0.5f;
+
+	//ì§€í˜• ë°”íƒ•
+	GraphicEngine::DrawRect(
+		baseX, baseY, drawW, drawH,
+		GraphicEngine::UI_SLOT
+	);
+
+	//ë²½ê³¼ ì¥ì• ë¬¼
+	for (int i = 0; i < m_collisionCount; i++)
+	{
+		GraphicEngine::DrawRect(
+			baseX + m_collisionBoxes[i].x * scale,
+			baseY + m_collisionBoxes[i].y * scale,
+			m_collisionBoxes[i].width * scale,
+			m_collisionBoxes[i].height * scale,
+			GraphicEngine::UI_GRAY
+		);
+	}
+
+	//ì  ìœ„ì¹˜
+	for (int i = 0; i < m_mobCount; i++)
+	{
+		if (m_mobs[i].IsDead())
+		{
+			continue;
+		}
+
+		float dotSize =
+			m_mobs[i].GetType() == MobType::ULTRALISK
+			? 7.0f
+			: 4.0f;
+
+		GraphicEngine::DrawRect(
+			baseX + m_mobs[i].GetCenterX() * scale - dotSize * 0.5f,
+			baseY + m_mobs[i].GetCenterY() * scale - dotSize * 0.5f,
+			dotSize, dotSize,
+			GraphicEngine::UI_RED
+		);
+	}
+
+	//ë§ˆë¦° ìœ„ì¹˜
+	if (!m_player.IsDead())
+	{
+		GraphicEngine::DrawRect(
+			baseX + m_player.GetCenterX() * scale - 2.5f,
+			baseY + m_player.GetCenterY() * scale - 2.5f,
+			5.0f, 5.0f,
+			GraphicEngine::UI_GREEN
+		);
+	}
+
+	//í˜„ì¬ ë³´ê³  ìˆëŠ” í™”ë©´ ë²”ìœ„
+	float viewW =
+		(float)g2_GetScnW() / m_cameraZoom;
+
+	float viewH =
+		((float)g2_GetScnH() - HUD_HEIGHT) / m_cameraZoom;
+
+	GraphicEngine::DrawFrame(
+		baseX + m_cameraX * scale,
+		baseY + m_cameraY * scale,
+		viewW * scale,
+		viewH * scale,
+		1.0f,
+		GraphicEngine::UI_WHITE
+	);
+}
+
+//í•˜ë‹¨ ì½˜ì†”
+void ScenePlay::RenderConsole()
+{
+	float screenW = (float)g2_GetScnW();
+	float screenH = (float)g2_GetScnH();
+
+	float consoleY = screenH - HUD_HEIGHT;
+
+	//ì½˜ì†” ë°°ê²½
+	if (m_txConsole != -1)
+	{
+		float sourceW = (float)g2_TextureWidth(m_txConsole);
+		float sourceH = (float)g2_TextureHeight(m_txConsole);
+
+		if (sourceW > 0.0f && sourceH > 0.0f)
+		{
+			VEC2 position{ 0.0f, consoleY };
+
+			VEC2 scale{
+				screenW / sourceW,
+				HUD_HEIGHT / sourceH
+			};
+
+			g2_Draw2D(m_txConsole, nullptr, &position, &scale);
+		}
+	}
+
+	//ì½˜ì†” ì´ë¯¸ì§€ ê¸°ì¤€ ì¢Œí‘œë¥¼ ì‹¤ì œ í™”ë©´ ì¢Œí‘œë¡œ ë°”ê¾¸ëŠ” ë¹„ìœ¨
+	float sx = screenW / HUD_BASE_WIDTH;
+
+	// ---------------- ë¯¸ë‹ˆë§µ ----------------
+	RenderMinimap(
+		MINIMAP_X * sx + 4.0f,
+		consoleY + MINIMAP_Y + 4.0f,
+		MINIMAP_W * sx - 8.0f,
+		MINIMAP_H - 8.0f
+	);
+
+	// ---------------- ìœ ë‹› ì •ë³´ ----------------
+	float infoX = INFO_X * sx;
+	float infoY = consoleY + INFO_Y;
+
+	//ì´ˆìƒí™”
+	if (m_txPortrait != -1)
+	{
+		float sourceW = (float)g2_TextureWidth(m_txPortrait);
+		float sourceH = (float)g2_TextureHeight(m_txPortrait);
+
+		if (sourceW > 0.0f && sourceH > 0.0f)
+		{
+			float boxSize = 96.0f;
+
+			GraphicEngine::DrawRect(
+				infoX + 10.0f, infoY + 14.0f,
+				boxSize, boxSize,
+				GraphicEngine::UI_BLACK
+			);
+
+			//ë¹„ìœ¨ì„ ìœ ì§€í•˜ë©° ìƒì ì•ˆì— ë§ì¶˜ë‹¤
+			float fit =
+				(boxSize - 8.0f) /
+				(sourceW > sourceH ? sourceW : sourceH);
+
+			VEC2 scale{ fit, fit };
+
+			VEC2 position{
+				infoX + 10.0f + (boxSize - sourceW * fit) * 0.5f,
+				infoY + 14.0f + (boxSize - sourceH * fit) * 0.5f
+			};
+
+			g2_Draw2D(m_txPortrait, nullptr, &position, &scale);
+
+			GraphicEngine::DrawFrame(
+				infoX + 10.0f, infoY + 14.0f,
+				boxSize, boxSize,
+				2.0f,
+				GraphicEngine::UI_GRAY
+			);
+		}
+	}
+
+	float textX = infoX + 120.0f;
+
+	//ìœ ë‹› ì´ë¦„
+	{
+		RECT r{
+			(LONG)textX, (LONG)(infoY + 10.0f),
+			(LONG)(infoX + INFO_W * sx), (LONG)(infoY + 40.0f)
+		};
+
+		g2_FontDrawText(m_fontBody, r, 0xFF9CE8FF, "TERRAN MARINE");
+	}
+
+	//ì²´ë ¥ ìˆ˜ì¹˜
+	int hp = m_player.GetHP();
+	int maxHp = m_player.GetMaxHP();
+
+	float hpRatio =
+		(float)hp / (float)maxHp;
+
+	GraphicEngine::UI_COLOR hpColor =
+		GraphicEngine::UI_GREEN;
+
+	unsigned long hpTextColor = 0xFF4CFF4C;
+
+	if (hpRatio <= 0.3f)
+	{
+		hpColor = GraphicEngine::UI_RED;
+		hpTextColor = 0xFFFF5555;
+	}
+	else if (hpRatio <= 0.6f)
+	{
+		hpColor = GraphicEngine::UI_YELLOW;
+		hpTextColor = 0xFFFFE04C;
+	}
+
+	//ì²´ë ¥ ê²Œì´ì§€
+	const float gaugeW = 250.0f;
+	const float gaugeH = 20.0f;
+
+	float gaugeX = textX;
+	float gaugeY = infoY + 46.0f;
+
+	GraphicEngine::DrawGauge(
+		gaugeX, gaugeY,
+		gaugeW, gaugeH,
+		hpRatio,
+		hpColor
+	);
+
+	//ìŠ¤íƒ€í¬ë˜í”„íŠ¸ì²˜ëŸ¼ ì¹¸ì„ ë‚˜ëˆ  ë³´ì´ê²Œ í•œë‹¤
+	for (int i = 1; i < 10; i++)
+	{
+		GraphicEngine::DrawRect(
+			gaugeX + gaugeW * (i / 10.0f),
+			gaugeY + 2.0f,
+			1.0f,
+			gaugeH - 4.0f,
+			GraphicEngine::UI_BLACK
+		);
+	}
+
+	{
+		char hpText[64];
+
+		sprintf_s(hpText, "HP  %d / %d", hp, maxHp);
+
+		RECT r{
+			(LONG)gaugeX, (LONG)(gaugeY + 24.0f),
+			(LONG)(gaugeX + gaugeW), (LONG)(gaugeY + 50.0f)
+		};
+
+		g2_FontDrawText(m_fontBody, r, hpTextColor, hpText);
+	}
+
+	//ê²½ê³¼ ì‹œê°„
+	{
+		int seconds =
+			(int)((GetTickCount64() - m_playStartTime) / 1000);
+
+		char timeText[64];
+
+		sprintf_s(
+			timeText,
+			"TIME  %02d:%02d",
+			seconds / 60,
+			seconds % 60
+		);
+
+		RECT r{
+			(LONG)gaugeX, (LONG)(gaugeY + 50.0f),
+			(LONG)(gaugeX + gaugeW), (LONG)(gaugeY + 74.0f)
+		};
+
+		g2_FontDrawText(m_fontSmall, r, 0xFFBFD0DC, timeText);
+	}
+
+	//ìŠ¤íŒ€íŒ© ìƒíƒœ
+	{
+		RECT r{
+			(LONG)(gaugeX + 130.0f), (LONG)(gaugeY + 50.0f),
+			(LONG)(gaugeX + gaugeW + 60.0f), (LONG)(gaugeY + 74.0f)
+		};
+
+		if (m_player.IsStimActive())
+		{
+			g2_FontDrawText(
+				m_fontSmall, r, 0xFFFF7A6A,
+				"STIM  %.1fs", m_player.GetStimRemainSeconds()
+			);
+		}
+		else if (m_player.IsStimReady())
+		{
+			g2_FontDrawText(
+				m_fontSmall, r, 0xFF8CFF8C, "STIM  READY  [F]"
+			);
+		}
+		else
+		{
+			g2_FontDrawText(
+				m_fontSmall, r, 0xFF78848F, "STIM  RELOADING"
+			);
+		}
+	}
+
+	// ---------------- ëª…ë ¹ ì¹´ë“œ ----------------
+	float cmdX = CMD_X * sx;
+	float cmdY = consoleY + CMD_Y;
+
+	const char* cmdLabel[10] =
+	{
+		"MOVE", "AIM", "FIRE", "STIM", "",
+		"", "", "", "", "EXIT"
+	};
+
+	const char* cmdKey[10] =
+	{
+		"WASD", "MOUSE", "L-CLK", "F", "",
+		"", "", "", "", "ESC"
+	};
+
+	for (int row = 0; row < 2; row++)
+	{
+		for (int col = 0; col < 5; col++)
+		{
+			int index = row * 5 + col;
+
+			float bx = cmdX + 6.0f + col * 62.0f * sx;
+			float by = cmdY + 4.0f + row * 62.0f;
+
+			float bw = 56.0f * sx;
+			float bh = 56.0f;
+
+			//ë¹ˆ ì¹¸ì€ ì–´ë‘¡ê²Œë§Œ ë‘”ë‹¤
+			if (cmdLabel[index][0] == '\0')
+			{
+				GraphicEngine::DrawRect(
+					bx, by, bw, bh,
+					GraphicEngine::UI_SLOT
+				);
+
+				GraphicEngine::DrawFrame(
+					bx, by, bw, bh,
+					2.0f,
+					GraphicEngine::UI_BLACK
+				);
+
+				continue;
+			}
+
+			if (m_txCmdButton != -1)
+			{
+				float sourceW = (float)g2_TextureWidth(m_txCmdButton);
+				float sourceH = (float)g2_TextureHeight(m_txCmdButton);
+
+				if (sourceW > 0.0f && sourceH > 0.0f)
+				{
+					VEC2 position{ bx, by };
+
+					VEC2 scale{
+						bw / sourceW,
+						bh / sourceH
+					};
+
+					g2_Draw2D(m_txCmdButton, nullptr, &position, &scale);
+				}
+			}
+
+			//ìŠ¤íŒ€íŒ© ì¹¸ì€ ìƒíƒœì— ë”°ë¼ ìƒ‰ì´ ë‹¬ë¼ì§„ë‹¤
+			unsigned long labelColor = 0xFFE6F2FF;
+
+			if (index == 3)
+			{
+				if (m_player.IsStimActive())
+				{
+					labelColor = 0xFFFF7A6A;
+
+					GraphicEngine::DrawFrame(
+						bx, by, bw, bh,
+						2.0f,
+						GraphicEngine::UI_RED
+					);
+				}
+				else if (m_player.IsStimReady())
+				{
+					labelColor = 0xFF8CFF8C;
+				}
+				else
+				{
+					labelColor = 0xFF78848F;
+				}
+			}
+
+			RECT labelRect{
+				(LONG)(bx + 4.0f), (LONG)(by + 10.0f),
+				(LONG)(bx + bw - 2.0f), (LONG)(by + 30.0f)
+			};
+
+			g2_FontDrawText(
+				m_fontSmall, labelRect, labelColor, cmdLabel[index]
+			);
+
+			RECT keyRect{
+				(LONG)(bx + 4.0f), (LONG)(by + 30.0f),
+				(LONG)(bx + bw - 2.0f), (LONG)(by + 50.0f)
+			};
+
+			g2_FontDrawText(
+				m_fontSmall, keyRect, 0xFF8CA4B8, cmdKey[index]
+			);
+		}
+	}
+}
+
+//í™”ë©´ ìœ„ìª½ ì •ë³´
+void ScenePlay::RenderOverlay()
+{
+	float screenW = (float)g2_GetScnW();
+
+	// ---------------- ìì› í‘œì‹œíŒ ----------------
+	float plateW = 340.0f;
+	float plateH = 36.0f;
+
+	float plateX = screenW - plateW - 12.0f;
+	float plateY = 10.0f;
+
+	if (m_txResourcePlate != -1)
+	{
+		float sourceW = (float)g2_TextureWidth(m_txResourcePlate);
+		float sourceH = (float)g2_TextureHeight(m_txResourcePlate);
+
+		if (sourceW > 0.0f && sourceH > 0.0f)
+		{
+			VEC2 position{ plateX, plateY };
+
+			VEC2 scale{
+				plateW / sourceW,
+				plateH / sourceH
+			};
+
+			g2_Draw2D(m_txResourcePlate, nullptr, &position, &scale);
+		}
+	}
+
+	//ì•„ì´ì½˜ê³¼ ìˆ«ì (ì²˜ì¹˜ ìˆ˜ / ìŠ¤í…Œì´ì§€ / ë‚¨ì€ ì )
+	struct ResourceItem
+	{
+		int texture;
+		char text[32];
+		unsigned long color;
+	};
+
+	ResourceItem items[3];
+
+	items[0].texture = m_txIconMineral;
+	sprintf_s(items[0].text, "%d", m_killCount);
+	items[0].color = 0xFFAEE0FF;
+
+	items[1].texture = m_txIconGas;
+	sprintf_s(items[1].text, "%d / 3", m_currentStage);
+	items[1].color = 0xFFA8E8A8;
+
+	items[2].texture = m_txIconSupply;
+	sprintf_s(items[2].text, "%d", GetAliveMobCount());
+	items[2].color = 0xFFF0D98C;
+
+	for (int i = 0; i < 3; i++)
+	{
+		float itemX = plateX + 14.0f + i * 110.0f;
+
+		if (items[i].texture != -1)
+		{
+			float sourceW = (float)g2_TextureWidth(items[i].texture);
+			float sourceH = (float)g2_TextureHeight(items[i].texture);
+
+			if (sourceW > 0.0f && sourceH > 0.0f)
+			{
+				VEC2 position{ itemX, plateY + 7.0f };
+
+				VEC2 scale{
+					22.0f / sourceW,
+					22.0f / sourceH
+				};
+
+				g2_Draw2D(items[i].texture, nullptr, &position, &scale);
+			}
+		}
+
+		RECT r{
+			(LONG)(itemX + 28.0f), (LONG)(plateY + 7.0f),
+			(LONG)(itemX + 104.0f), (LONG)(plateY + 31.0f)
+		};
+
+		g2_FontDrawText(m_fontBody, r, items[i].color, items[i].text);
+	}
+
+	// ---------------- ìŠ¤í…Œì´ì§€ ì´ë¦„ ----------------
+	{
+		char stageText[64];
+
+		sprintf_s(
+			stageText,
+			"STAGE %d  %s",
+			m_currentStage,
+			g_stageName[m_currentStage]
+		);
+
+		GraphicEngine::DrawRect(
+			10.0f, 10.0f, 390.0f, 32.0f,
+			GraphicEngine::UI_PANEL
+		);
+
+		RECT r{
+			(LONG)20.0f, (LONG)14.0f,
+			(LONG)396.0f, (LONG)40.0f
+		};
+
+		g2_FontDrawText(m_fontBody, r, 0xFFDDEEFF, stageText);
+	}
+
+	// ---------------- ë³´ìŠ¤ ì²´ë ¥ ë°” ----------------
+	if (m_currentStage == 3)
+	{
+		float barW = 420.0f;
+		float barX = (screenW - barW) * 0.5f;
+		float barY = 58.0f;
+
+		//ì‚´ì•„ìˆëŠ” ìš¸íŠ¸ë¼ë§ˆë‹¤ í•œ ì¤„ì”©
+		int line = 0;
+
+		for (int i = 0; i < m_mobCount; i++)
+		{
+			if (m_mobs[i].IsDead())
+			{
+				continue;
+			}
+
+			float ratio =
+				(float)m_mobs[i].GetHP()
+				/ (float)m_mobs[i].GetMaxHP();
+
+			float y = barY + line * 30.0f;
+
+			GraphicEngine::DrawRect(
+				barX - 8.0f, y - 4.0f,
+				barW + 16.0f, 26.0f,
+				GraphicEngine::UI_PANEL
+			);
+
+			GraphicEngine::DrawGauge(
+				barX, y,
+				barW, 18.0f,
+				ratio,
+				GraphicEngine::UI_PURPLE
+			);
+
+			line++;
+		}
+
+		if (line > 0)
+		{
+			RECT r{
+				(LONG)barX, (LONG)(barY - 26.0f),
+				(LONG)(barX + barW), (LONG)(barY - 4.0f)
+			};
+
+			g2_FontDrawText(
+				m_fontSmall, r, 0xFFFF9999,
+				"ULTRALISK  x %d", line
+			);
+		}
+	}
+
+	// ---------------- ìŠ¤í…Œì´ì§€ ì‹œì‘ ë°°ë„ˆ ----------------
+	{
+		unsigned long long elapsed =
+			GetTickCount64() - m_stageEnterTime;
+
+		if (elapsed < BANNER_TIME)
+		{
+			float bannerW = 520.0f;
+			float bannerH = 92.0f;
+
+			float bannerX = (screenW - bannerW) * 0.5f;
+			float bannerY = 150.0f;
+
+			GraphicEngine::DrawRect(
+				bannerX, bannerY, bannerW, bannerH,
+				GraphicEngine::UI_PANEL
+			);
+
+			GraphicEngine::DrawFrame(
+				bannerX, bannerY, bannerW, bannerH,
+				3.0f,
+				GraphicEngine::UI_CYAN
+			);
+
+			char bannerText[64];
+
+			sprintf_s(bannerText, "STAGE %d", m_currentStage);
+
+			RECT titleRect{
+				(LONG)(bannerX + 24.0f), (LONG)(bannerY + 8.0f),
+				(LONG)(bannerX + bannerW - 10.0f), (LONG)(bannerY + 58.0f)
+			};
+
+			g2_FontDrawText(m_fontBig, titleRect, 0xFFFFFFFF, bannerText);
+
+			RECT nameRect{
+				(LONG)(bannerX + 26.0f), (LONG)(bannerY + 56.0f),
+				(LONG)(bannerX + bannerW - 10.0f), (LONG)(bannerY + 86.0f)
+			};
+
+			g2_FontDrawText(
+				m_fontBody, nameRect, 0xFF9CE8FF,
+				g_stageName[m_currentStage]
+			);
+		}
+	}
+
+	// ---------------- í”¼ê²© íš¨ê³¼ ----------------
+	{
+		unsigned long long sinceHit =
+			GetTickCount64() - m_player.GetLastHitTime();
+
+		if (
+			m_player.GetLastHitTime() != 0 &&
+			sinceHit < HIT_FLASH_TIME &&
+			m_txVignette != -1
+			)
+		{
+			float sourceW = (float)g2_TextureWidth(m_txVignette);
+			float sourceH = (float)g2_TextureHeight(m_txVignette);
+
+			if (sourceW > 0.0f && sourceH > 0.0f)
+			{
+				VEC2 position{ 0.0f, 0.0f };
+
+				VEC2 scale{
+					screenW / sourceW,
+					((float)g2_GetScnH() - HUD_HEIGHT) / sourceH
+				};
+
+				g2_Draw2D(m_txVignette, nullptr, &position, &scale);
+			}
+		}
+	}
+
+	// ---------------- ì¡°ì¤€ì  ----------------
+	if (m_txCrosshair != -1 && !m_player.IsDead())
+	{
+		VEC3i mousePos =
+			GetGameInput()->MousePosition();
+
+		//ì½˜ì†” ìœ„ì— ìˆì„ ë•ŒëŠ” ê·¸ë¦¬ì§€ ì•ŠëŠ”ë‹¤
+		if ((float)mousePos.y < (float)g2_GetScnH() - HUD_HEIGHT)
+		{
+			float sourceW = (float)g2_TextureWidth(m_txCrosshair);
+			float sourceH = (float)g2_TextureHeight(m_txCrosshair);
+
+			if (sourceW > 0.0f && sourceH > 0.0f)
+			{
+				float size = 34.0f;
+
+				VEC2 position{
+					(float)mousePos.x - size * 0.5f,
+					(float)mousePos.y - size * 0.5f
+				};
+
+				VEC2 scale{
+					size / sourceW,
+					size / sourceH
+				};
+
+				g2_Draw2D(m_txCrosshair, nullptr, &position, &scale);
+			}
+		}
+	}
+}
+
+//ê²Œì„ í™”ë©´ ì¶œë ¥
+int ScenePlay::Render()
+{
+	RenderWorld();
+	RenderOverlay();
+	RenderConsole();
+
 	return 0;
 }
 
-//¸®¼Ò½º ÇØÁ¦
+//ë¦¬ì†ŒìŠ¤ í•´ì œ
 int ScenePlay::Destroy()
 {
-	//¸ó½ºÅÍ »óÅÂ Á¤¸®
+	//ëª¬ìŠ¤í„° ìƒíƒœ ì •ë¦¬
 	for (int i = 0; i < m_mobCount; i++)
 	{
 		m_mobs[i].Destroy();
 	}
 
 	m_mobCount = 0;
+	m_effectCount = 0;
 
-	//¸ó½ºÅÍ °ø¿ë ÀÌ¹ÌÁö¿Í »ç¿îµå ÇØÁ¦
+	//ëª¬ìŠ¤í„° ê³µìš© ì´ë¯¸ì§€ í•´ì œ
 	GameMob::ReleaseSharedResources();
 
-	//¸¶¸° ÇØÁ¦
+	//ë§ˆë¦° í•´ì œ
 	m_player.Destroy();
 
-	//¸Ê ÇØÁ¦
+	//ë§µ í•´ì œ
 	if (m_txMap != -1)
 	{
-		g2_TextureRelease(
-			m_txMap
-		);
-
+		g2_TextureRelease(m_txMap);
 		m_txMap = -1;
+	}
+
+	//ì „íˆ¬ ë°°ê²½ìŒ ì •ì§€
+	GameSound::StopBgm();
+
+	//ì»¤ì„œ ë³µêµ¬
+	g2_SetCursorShow(1);
+
+	m_healPackCount = 0;
+
+	//UI ì´ë¯¸ì§€ í•´ì œ
+	int* uiTextures[10] =
+	{
+		&m_txConsole,
+		&m_txResourcePlate,
+		&m_txCmdButton,
+		&m_txIconMineral,
+		&m_txIconGas,
+		&m_txIconSupply,
+		&m_txCrosshair,
+		&m_txVignette,
+		&m_txPortrait,
+		&m_txHealPack
+	};
+
+	for (int i = 0; i < 10; i++)
+	{
+		if (*uiTextures[i] != -1)
+		{
+			g2_TextureRelease(*uiTextures[i]);
+			*uiTextures[i] = -1;
+		}
 	}
 
 	return 0;

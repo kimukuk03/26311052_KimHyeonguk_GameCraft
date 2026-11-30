@@ -4,6 +4,10 @@ GameCharacter::GameCharacter()
 {
 }
 
+GameCharacter::~GameCharacter()
+{
+}
+
 //데미지를 받고 남은 체력 반환
 int GameCharacter::Damage(int damage)
 {
@@ -33,6 +37,12 @@ int GameCharacter::Attack(
 	);
 }
 
+//기본 구현은 체력이 0이면 사망
+bool GameCharacter::IsDead() const
+{
+	return m_hp <= 0;
+}
+
 //X 위치 반환
 float GameCharacter::GetX() const
 {
@@ -45,6 +55,30 @@ float GameCharacter::GetY() const
 	return m_y;
 }
 
+//충돌 박스 중심 X
+float GameCharacter::GetCenterX() const
+{
+	return m_x + m_collisionW * 0.5f;
+}
+
+//충돌 박스 중심 Y
+float GameCharacter::GetCenterY() const
+{
+	return m_y + m_collisionH * 0.5f;
+}
+
+//충돌 박스 가로 크기
+float GameCharacter::GetCollisionWidth() const
+{
+	return m_collisionW;
+}
+
+//충돌 박스 세로 크기
+float GameCharacter::GetCollisionHeight() const
+{
+	return m_collisionH;
+}
+
 //현재 체력 반환
 int GameCharacter::GetHP() const
 {
@@ -55,6 +89,17 @@ int GameCharacter::GetHP() const
 int GameCharacter::GetMaxHP() const
 {
 	return m_maxHp;
+}
+
+//체력 회복
+void GameCharacter::Heal(int amount)
+{
+	m_hp += amount;
+
+	if (m_hp > m_maxHp)
+	{
+		m_hp = m_maxHp;
+	}
 }
 
 //위치 설정

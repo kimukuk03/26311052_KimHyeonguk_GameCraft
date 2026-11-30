@@ -32,7 +32,7 @@ protected:
 	{
 		120, 50
 		, 960, 600
-		, "GameTitle"
+		, "STAR MARINE"
 		, true
 		, 1.4F
 	};
@@ -45,6 +45,7 @@ protected:
 	bool       m_sceneChanged	{};
 	GAME_PHASE m_sceneCurrent	{SCENE_BEGIN};
 	GAME_PHASE m_sceneNext		{};
+	bool       m_destroyed		{};	// 중복 해제 방지
 };
 
 extern App* g_pApp;

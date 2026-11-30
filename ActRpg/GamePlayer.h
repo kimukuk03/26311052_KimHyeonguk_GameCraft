@@ -52,13 +52,46 @@ public:
 		float cameraY,
 		float cameraZoom
 	);
+
 	//총알과 적 충돌 검사
+	//맞은 위치를 outHitX / outHitY 로 최대 maxOut 개까지 돌려준다
 	int CheckBulletHit(
 		float x,
 		float y,
 		float width,
-		float height
+		float height,
+		float* outHitX = nullptr,
+		float* outHitY = nullptr,
+		int maxOut = 0
 	);
+
+	//피격 처리 (피격음과 화면 효과용 시간 기록)
+	int Damage(int damage) override;
+
+	//사망 여부
+	bool IsDead() const override;
+
+	//사망 연출이 끝났는지
+	bool IsDeathAnimFinished() const;
+
+	//마지막 피격 시각 (화면 붉은 효과용)
+	unsigned long long GetLastHitTime() const;
+
+	//스팀팩 사용 (체력을 지불하고 일정 시간 강화)
+	void UseStimPack();
+
+	//스팀팩이 동작 중인지
+	bool IsStimActive() const;
+
+	//스팀팩을 다시 쓸 수 있는지
+	bool IsStimReady() const;
+
+	//스팀팩 남은 시간(초)
+	float GetStimRemainSeconds() const;
+
+	//살아있는 총알 개수
+	int GetBulletCount() const;
+
 private:
 	//마린과 지형 충돌 검사
 	bool CheckCollision(
@@ -90,7 +123,13 @@ private:
 		float cameraZoom
 	);
 
-	//현재 방향의 실제 총구 위치 계산
+	//그려지는 마린 스프라이트의 한가운데
+	void GetSpriteCenter(
+		float& centerX,
+		float& centerY
+	);
+
+	//조준 방향 기준 총구 위치 계산
 	void GetMuzzlePosition(
 		float& muzzleX,
 		float& muzzleY
@@ -99,6 +138,12 @@ private:
 private:
 	//8방향마다 2프레임씩 총 16장
 	int m_txMove[16];
+
+	//8방향마다 2프레임씩 총 16장 (사격 자세)
+	int m_txAttack[16];
+
+	//사망 연출 5장
+	int m_txDeath[5];
 
 	//총알 이미지
 	int m_txBullet = -1;
@@ -129,6 +174,19 @@ private:
 	//마지막 총알 발사 시간
 	unsigned long long m_lastShotTime = 0;
 
+	//마지막 피격 시간
+	unsigned long long m_lastHitTime = 0;
+
+	//스팀팩이 끝나는 시각
+	unsigned long long m_stimEndTime = 0;
+
+	//스팀팩 재사용 가능 시각
+	unsigned long long m_stimReadyTime = 0;
+
+	//사망 상태와 사망 연출 시작 시간
+	bool m_isDead = false;
+	unsigned long long m_deathStartTime = 0;
+
 	//연사 간격
 	//100ms = 초당 약 10발
 	unsigned long long m_fireInterval = 100;
@@ -141,12 +199,11 @@ private:
 	//초당 이동 거리
 	float m_moveSpeed = 150.0f;
 
-	//마린 충돌 크기
-	float m_collisionW = 35.0f;
-	float m_collisionH = 35.0f;
-
 	//마린 출력 크기
 	float m_renderScale = 0.14f;
+
+	//조준 각도 (라디안) - 총알 회전에 사용
+	float m_aimAngle = 0.0f;
 
 	//현재 존재하는 총알
 	std::vector<Bullet> m_bullets;

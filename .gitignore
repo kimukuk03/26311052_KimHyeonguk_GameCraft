@@ -73,3 +73,9 @@ _ReSharper.Caches/
 .Trashes
 ehthumbs.db
 Thumbs.db
+
+########################################
+# STAR MARINE - 사용하지 않는 원본 음원 묶음 (약 523MB)
+# 실제로 쓰는 효과음은 ActRpg/resource/sound/sfx 에 있습니다
+ActRpg/resource/sound/Starcraft_Sound/
+ActRpg/resource/sound/*.mp3

@@ -1,153 +1,191 @@
-#include "ScenePlayResult.h"
+Ôªø#include "ScenePlayResult.h"
+#include "App.h"
+#include "GameSound.h"
+#include "GraphicEngine.h"
 #include "glc2d.h"
 
 #include <Windows.h>
+#include <cstdio>
 
 bool ScenePlayResult::s_isClear = false;
+int  ScenePlayResult::s_killCount = 0;
+int  ScenePlayResult::s_playSeconds = 0;
+
+namespace
+{
+	//ÏßÄÍ∏à ÎàåÎ†§ ÏûàÎäî ÌÇ§ÎÇò ÎßàÏö∞Ïä§ Î≤ÑÌäºÏù¥ ÌïòÎÇòÎùºÎèÑ ÏûàÎäîÏßÄ
+	bool IsAnyInputDown()
+	{
+		for (int key = 1; key <= 254; key++)
+		{
+			if (GetAsyncKeyState(key) & 0x8000)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+}
 
 ScenePlayResult::ScenePlayResult()
 {
+	m_message = "ScenePlayResult";
 }
 
-//Ω¬∏Æ ∂«¥¬ ∆–πË ∞·∞˙ º≥¡§
-void ScenePlayResult::SetResult(bool isClear)
+//ÏäπÎ¶¨ ÎòêÎäî Ìå®Î∞∞ Í≤∞Í≥º ÏÑ§Ï†ï
+void ScenePlayResult::SetResult(
+	bool isClear,
+	int killCount,
+	int playSeconds
+)
 {
 	s_isClear = isClear;
+	s_killCount = killCount;
+	s_playSeconds = playSeconds;
 }
 
-//∞·∞˙ »≠∏È √ ±‚»≠
+//Í≤∞Í≥º ÌôîÎ©¥ Ï¥àÍ∏∞Ìôî
 int ScenePlayResult::Init()
 {
-	//∆˘∆Æ ¡ÿ∫Ò
+	//Ìè∞Ìä∏ Ï§ÄÎπÑ
 	GameScene::Init();
 
-	//Ω¬∏Æ »≠∏È
+	if (m_fontBody == -1)
+	{
+		m_fontBody = g2_FontCreate("netmarble Medium", 24);
+	}
+
+	//Í≤∞Í≥º ÌôîÎ©¥ÏóêÏÑúÎäî Î∞∞Í≤ΩÏùåÏùÑ Î©àÏ∂îÍ≥† ÏäπÌå® ÏùåÏïÖÎßå Îì§Î†§Ï§ÄÎã§
+	GameSound::StopBgm();
+
+	//Ïª§ÏÑúÎ•º Îã§Ïãú Î≥¥Ïó¨ Ï§ÄÎã§
+	g2_SetCursorShow(1);
+
+	//ÏäπÎ¶¨ ÌôîÎ©¥
 	if (s_isClear)
 	{
 		m_txResult =
 			g2_TextureLoad(
-				"resource/BG/BG_victory.png"
+				"resource/BG/BG_victory.png", 0
 			);
 
-		m_message =
-			"VICTORY";
+		m_message = "VICTORY";
+
+		GameSound::Play(GameSound::SND_VICTORY);
 	}
-	//∆–πË »≠∏È
+	//Ìå®Î∞∞ ÌôîÎ©¥
 	else
 	{
 		m_txResult =
 			g2_TextureLoad(
-				"resource/BG/BG_defeat.png"
+				"resource/BG/BG_defeat.png", 0
 			);
 
-		m_message =
-			"DEFEAT";
+		m_message = "DEFEAT";
+
+		GameSound::Play(GameSound::SND_DEFEAT);
 	}
 
-	//∞·∞˙ »≠∏È ¡¯¿‘ Ω√∞£
+	//Í≤∞Í≥º ÌôîÎ©¥ ÏßÑÏûÖ ÏãúÍ∞Å
 	m_enterTime =
 		GetTickCount64();
+
+	m_inputReleased = false;
 
 	return 0;
 }
 
-//∞·∞˙ »≠∏È ¿‘∑¬
+//Í≤∞Í≥º ÌôîÎ©¥ ÏûÖÎ†•
 int ScenePlayResult::Update()
 {
-	//¿Ã¿¸ ¿‘∑¬¿∏∑Œ πŸ∑Œ ¡æ∑·µ«¥¬ ∞Õ πÊ¡ˆ
+	//Îì§Ïñ¥Ïò§ÏûêÎßàÏûê Í∫ºÏßÄÏßÄ ÏïäÎèÑÎ°ù Ïû†Íπê Í∏∞Îã§Î¶∞Îã§
 	if (
 		GetTickCount64() - m_enterTime
-		< 500
+		< 400
 		)
 	{
 		return 0;
 	}
 
-	//øﬁ¬  ∂«¥¬ ø¿∏•¬  ∏∂øÏΩ∫ ≈¨∏Ø
-	if (
-		GetAsyncKeyState(VK_LBUTTON) & 0x8000 ||
-		GetAsyncKeyState(VK_RBUTTON) & 0x8000
-		)
+	//Ï£ΩÎäî ÏàúÍ∞Ñ ÎàÑÎ•¥Í≥† ÏûàÎçò ÏûÖÎ†•Ïù¥ Î™®Îëê Îñ®Ïñ¥Ïßà ÎïåÍπåÏßÄ Í∏∞Îã§Î¶∞Îã§
+	if (!m_inputReleased)
+	{
+		if (IsAnyInputDown())
+		{
+			return 0;
+		}
+
+		m_inputReleased = true;
+
+		return 0;
+	}
+
+	//R : Î°úÎπÑÎ°ú ÎèåÏïÑÍ∞Ä Îã§Ïãú ÎèÑÏ†Ñ
+	if (GetAsyncKeyState('R') & 0x8000)
+	{
+		GameSound::Play(GameSound::SND_UI_CLICK);
+
+		g_pApp->ChangeScene(
+			GAME_PHASE::SCENE_LOBBY
+		);
+
+		return 0;
+	}
+
+	//Í∑∏ Î∞ñÏùò ÏïÑÎ¨¥ ÏûÖÎ†• : Ï¢ÖÎ£å
+	if (IsAnyInputDown())
 	{
 		PostQuitMessage(0);
 
 		return 0;
 	}
 
-	//æ∆π´ ≈∞ ¿‘∑¬
-	for (int key = 8; key <= 255; key++)
-	{
-		if (
-			key == VK_LBUTTON ||
-			key == VK_RBUTTON ||
-			key == VK_MBUTTON
-			)
-		{
-			continue;
-		}
-
-		if (
-			GetAsyncKeyState(key)
-			& 0x8000
-			)
-		{
-			PostQuitMessage(0);
-
-			return 0;
-		}
-	}
-
 	return 0;
 }
 
-//∞·∞˙ »≠∏È √‚∑¬
+//Í≤∞Í≥º ÌôîÎ©¥ Ï∂úÎ†•
 int ScenePlayResult::Render()
 {
-	if (m_txResult == -1)
-	{
-		return 0;
-	}
-
 	float screenWidth =
 		(float)g2_GetScnW();
 
 	float screenHeight =
 		(float)g2_GetScnH();
 
-	float imageWidth =
-		(float)g2_TextureWidth(
-			m_txResult
-		);
+	//Í≤∞Í≥º Ïù¥ÎØ∏ÏßÄÎ•º ÌôîÎ©¥ Ï†ÑÏ≤¥Ïóê ÍπêÎã§
+	if (m_txResult != -1)
+	{
+		float imageWidth =
+			(float)g2_TextureWidth(m_txResult);
 
-	float imageHeight =
-		(float)g2_TextureHeight(
-			m_txResult
-		);
+		float imageHeight =
+			(float)g2_TextureHeight(m_txResult);
 
-	//πË∞Ê ¿ÃπÃ¡ˆ∏¶ »≠∏È ¿¸√ºø° ∏¬√„
-	VEC2 position{
-		0.0f,
-		0.0f
-	};
+		if (imageWidth > 0.0f && imageHeight > 0.0f)
+		{
+			VEC2 position{ 0.0f, 0.0f };
 
-	VEC2 scale{
-		screenWidth / imageWidth,
-		screenHeight / imageHeight
-	};
+			VEC2 scale{
+				screenWidth / imageWidth,
+				screenHeight / imageHeight
+			};
 
-	g2_Draw2D(
-		m_txResult,
-		nullptr,
-		&position,
-		&scale
-	);
+			g2_Draw2D(
+				m_txResult,
+				nullptr,
+				&position,
+				&scale
+			);
+		}
+	}
 
-	//∞·∞˙ πÆ±∏ √‚∑¬
+	//Í≤∞Í≥º Î¨∏Íµ¨
 	if (s_isClear)
 	{
 		g2_FontDrawText(
 			m_font1,
-			{ (LONG)(screenWidth * 0.36f), 80 },
+			{ (LONG)(screenWidth * 0.36f), 70 },
 			0xFFFFFFFF,
 			"VICTORY"
 		);
@@ -156,35 +194,78 @@ int ScenePlayResult::Render()
 	{
 		g2_FontDrawText(
 			m_font1,
-			{ (LONG)(screenWidth * 0.37f), 80 },
+			{ (LONG)(screenWidth * 0.37f), 70 },
 			0xFFFF4444,
 			"DEFEAT"
 		);
 	}
 
-	//¡æ∑· æ»≥ª
-	g2_FontDrawText(
-		m_font1,
-		{
-			(LONG)(screenWidth * 0.25f),
-			(LONG)(screenHeight - 90.0f)
-		},
-		0xFFFFFFFF,
-		"PRESS ANY KEY TO EXIT"
-	);
+	//Ï†ÑÍ≥º Ìå®ÎÑê
+	{
+		float panelW = 360.0f;
+		float panelH = 150.0f;
+
+		float panelX = (screenWidth - panelW) * 0.5f;
+		float panelY = screenHeight * 0.52f;
+
+		GraphicEngine::DrawRect(
+			panelX, panelY, panelW, panelH,
+			GraphicEngine::UI_PANEL
+		);
+
+		GraphicEngine::DrawFrame(
+			panelX, panelY, panelW, panelH,
+			3.0f,
+			GraphicEngine::UI_CYAN
+		);
+
+		char killText[64];
+
+		sprintf_s(killText, "KILLS      %d", s_killCount);
+
+		RECT killRect{
+			(LONG)(panelX + 24.0f), (LONG)(panelY + 22.0f),
+			(LONG)(panelX + panelW - 10.0f), (LONG)(panelY + 54.0f)
+		};
+
+		g2_FontDrawText(m_fontBody, killRect, 0xFFFFFFFF, killText);
+
+		char timeText[64];
+
+		sprintf_s(
+			timeText,
+			"TIME       %02d:%02d",
+			s_playSeconds / 60,
+			s_playSeconds % 60
+		);
+
+		RECT timeRect{
+			(LONG)(panelX + 24.0f), (LONG)(panelY + 58.0f),
+			(LONG)(panelX + panelW - 10.0f), (LONG)(panelY + 90.0f)
+		};
+
+		g2_FontDrawText(m_fontBody, timeRect, 0xFFFFFFFF, timeText);
+
+		RECT guideRect{
+			(LONG)(panelX + 24.0f), (LONG)(panelY + 104.0f),
+			(LONG)(panelX + panelW - 10.0f), (LONG)(panelY + 140.0f)
+		};
+
+		g2_FontDrawText(
+			m_fontBody, guideRect, 0xFFFFE066,
+			"R : RETRY    ANY KEY : EXIT"
+		);
+	}
 
 	return 0;
 }
 
-//∞·∞˙ »≠∏È ∏Æº“Ω∫ «ÿ¡¶
+//Í≤∞Í≥º ÌôîÎ©¥ Î¶¨ÏÜåÏä§ Ìï¥Ï†ú
 int ScenePlayResult::Destroy()
 {
 	if (m_txResult != -1)
 	{
-		g2_TextureRelease(
-			m_txResult
-		);
-
+		g2_TextureRelease(m_txResult);
 		m_txResult = -1;
 	}
 

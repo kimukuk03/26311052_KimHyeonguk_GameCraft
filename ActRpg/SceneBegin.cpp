@@ -1,95 +1,160 @@
-#include "SceneBegin.h"
+ï»¿#include "SceneBegin.h"
 #include "GameInput.h"
+#include "GameSound.h"
+#include "GraphicEngine.h"
 #include "App.h"
 #include <glc2d.h>
-#include <windows.h>	
+#include <windows.h>
+
+namespace
+{
+	//START ë²„íŠ¼ ì˜ì—­
+	const float START_X = 170.0f;
+	const float START_Y = 390.0f;
+	const float START_W = 270.0f;
+	const float START_H = 75.0f;
+
+	//EXIT ë²„íŠ¼ ì˜ì—­
+	const float EXIT_X = 180.0f;
+	const float EXIT_Y = 475.0f;
+	const float EXIT_W = 255.0f;
+	const float EXIT_H = 70.0f;
+}
 
 SceneBegin::SceneBegin()
 {
 	m_message = "SceneBegin";
 }
 
+bool SceneBegin::IsMouseOnStart(int mouseX, int mouseY) const
+{
+	return
+		mouseX >= (int)START_X &&
+		mouseX <= (int)(START_X + START_W) &&
+		mouseY >= (int)START_Y &&
+		mouseY <= (int)(START_Y + START_H);
+}
 
-// ¸ŞÀÎ È­¸é ÃÊ±âÈ­
+bool SceneBegin::IsMouseOnExit(int mouseX, int mouseY) const
+{
+	return
+		mouseX >= (int)EXIT_X &&
+		mouseX <= (int)(EXIT_X + EXIT_W) &&
+		mouseY >= (int)EXIT_Y &&
+		mouseY <= (int)(EXIT_Y + EXIT_H);
+}
+
+// ì‹œì‘ í™”ë©´ ì´ˆê¸°í™”
 int SceneBegin::Init()
 {
-	// BG_main.png ÀÌ¹ÌÁö ºÒ·¯¿À±â
+	// BG_main.png ì´ë¯¸ì§€ ë¶ˆëŸ¬ì˜¤ê¸°
+	//ì»¬ëŸ¬í‚¤ë¥¼ 0ìœ¼ë¡œ ë„˜ê²¨ í°ìƒ‰ì´ íˆ¬ëª…í•´ì§€ì§€ ì•Šê²Œ í•œë‹¤
 	m_txBG = g2_TextureLoad(
-		"resource/BG/BG_main.png"
+		"resource/BG/BG_main.png", 0
+	);
+
+	m_hoverButton = 0;
+
+	//ë©”ë‰´ì—ì„œëŠ” ì»¤ì„œê°€ ë³´ì—¬ì•¼ í•œë‹¤
+	g2_SetCursorShow(1);
+
+	//ë©”ë‰´ ë°°ê²½ìŒ
+	GameSound::PlayBgm(
+		GameSound::SND_BGM_MENU
 	);
 
 	return 0;
 }
 
-
 int SceneBegin::Update()
 {
-	// ÇöÀç ¸¶¿ì½º À§Ä¡ °¡Á®¿À±â
+	// í˜„ì¬ ë§ˆìš°ìŠ¤ ìœ„ì¹˜ ê°€ì ¸ì˜¤ê¸°
 	VEC3i mousePos = GetGameInput()->MousePosition();
 
 	int mouseX = mousePos.x;
 	int mouseY = mousePos.y;
 
+	// ì–´ëŠ ë²„íŠ¼ ìœ„ì— ìˆëŠ”ì§€ í™•ì¸
+	int hover = 0;
 
-	// ¸¶¿ì½º ¿ŞÂÊ ¹öÆ°À» ´­·¶À» ¶§
+	if (IsMouseOnStart(mouseX, mouseY))
+	{
+		hover = 1;
+	}
+	else if (IsMouseOnExit(mouseX, mouseY))
+	{
+		hover = 2;
+	}
+
+	// ë²„íŠ¼ì— ì²˜ìŒ ì˜¬ë¼ê°”ì„ ë•Œë§Œ ì†Œë¦¬ë¥¼ ë‚¸ë‹¤
+	if (hover != 0 && hover != m_hoverButton)
+	{
+		GameSound::Play(GameSound::SND_UI_HOVER);
+	}
+
+	m_hoverButton = hover;
+
+	// ë§ˆìš°ìŠ¤ ì™¼ìª½ ë²„íŠ¼ì„ ëˆŒë €ì„ ë•Œ
 	if (GetGameInput()->GetMouseEvent(0) == EInput::EINPUT_DOWN)
 	{
-		// START ¹öÆ° ¿µ¿ª
-		if (mouseX >= 170 && mouseX <= 440 &&
-			mouseY >= 390 && mouseY <= 465)
+		// START ë²„íŠ¼ ì˜ì—­
+		if (hover == 1)
 		{
-			// Lobby SceneÀ¸·Î ÀÌµ¿
+			GameSound::Play(GameSound::SND_UI_CLICK);
+
+			// Lobby Sceneìœ¼ë¡œ ì´ë™
 			g_pApp->ChangeScene(GAME_PHASE::SCENE_LOBBY);
 		}
 
-		// EXIT ¹öÆ° ¿µ¿ª
-		else if (mouseX >= 180 && mouseX <= 435 &&
-			mouseY >= 475 && mouseY <= 545)
+		// EXIT ë²„íŠ¼ ì˜ì—­
+		else if (hover == 2)
 		{
-			// ÇÁ·Î±×·¥ Á¾·á ¿äÃ»
+			GameSound::Play(GameSound::SND_UI_CLICK);
+
+			// í”„ë¡œê·¸ë¨ ì¢…ë£Œ ìš”ì²­
 			PostQuitMessage(0);
 		}
 	}
 
+	// ESCë¡œë„ ì¢…ë£Œ
+	if (GetGameInput()->GetKeyState(VK_ESCAPE))
+	{
+		PostQuitMessage(0);
+	}
 
 	return 0;
 }
 
-
-// ¸ŞÀÎ È­¸é Ãâ·Â
+// ì‹œì‘ í™”ë©´ ì¶œë ¥
 int SceneBegin::Render()
 {
-	// ¿øº» ÀÌ¹ÌÁö Å©±â °¡Á®¿À±â
+	// ì›ë³¸ ì´ë¯¸ì§€ í¬ê¸° ê°€ì ¸ì˜¤ê¸°
 	float imageWidth =
 		(float)g2_TextureWidth(m_txBG);
 
 	float imageHeight =
 		(float)g2_TextureHeight(m_txBG);
 
-
-	// ÇöÀç °ÔÀÓ È­¸é Å©±â
+	// í˜„ì¬ ê²Œì„ í™”ë©´ í¬ê¸°
 	float screenWidth =
 		(float)g2_GetScnW();
 
 	float screenHeight =
 		(float)g2_GetScnH();
 
-
-	// ÀÌ¹ÌÁö¸¦ È­¸é Å©±â¿¡ ¸ÂÃß±â À§ÇÑ ºñÀ²
+	// ì´ë¯¸ì§€ë¥¼ í™”ë©´ í¬ê¸°ì— ë§ì¶”ê¸° ìœ„í•œ ë¹„ìœ¨
 	VEC2 scaleBG{
 		screenWidth / imageWidth,
 		screenHeight / imageHeight
 	};
 
-
-	// È­¸é ¿ŞÂÊ À§¿¡¼­ ½ÃÀÛ
+	// í™”ë©´ ì™¼ìª½ ìœ„ë¶€í„° ì¶œë ¥
 	VEC2 positionBG{
 		0.0f,
 		0.0f
 	};
 
-
-	// ¹è°æ ÀÌ¹ÌÁö Ãâ·Â
+	// ë°°ê²½ ì´ë¯¸ì§€ ì¶œë ¥
 	g2_Draw2D(
 		m_txBG,
 		nullptr,
@@ -97,19 +162,38 @@ int SceneBegin::Render()
 		&scaleBG
 	);
 
+	// ë§ˆìš°ìŠ¤ê°€ ì˜¬ë¼ê°„ ë²„íŠ¼ì— í…Œë‘ë¦¬ í‘œì‹œ
+	if (m_hoverButton == 1)
+	{
+		GraphicEngine::DrawFrame(
+			START_X, START_Y,
+			START_W, START_H,
+			3.0f,
+			GraphicEngine::UI_CYAN
+		);
+	}
+	else if (m_hoverButton == 2)
+	{
+		GraphicEngine::DrawFrame(
+			EXIT_X, EXIT_Y,
+			EXIT_W, EXIT_H,
+			3.0f,
+			GraphicEngine::UI_CYAN
+		);
+	}
 
 	return 0;
 }
 
-
-// Scene Á¾·á ½Ã ¸®¼Ò½º Á¤¸®
+// Scene ì¢…ë£Œ ì‹œ ë¦¬ì†ŒìŠ¤ í•´ì œ
 int SceneBegin::Destroy()
 {
-	// BG ÀÌ¹ÌÁö ¸Ş¸ğ¸®¿¡¼­ Á¦°Å
-	g2_TextureRelease(m_txBG);
-
-	// À¯È¿ÇÑ ÅØ½ºÃ³°¡ ¾ø´Ù´Â Ç¥½Ã
-	m_txBG = -1;
+	// BG ì´ë¯¸ì§€ ë©”ëª¨ë¦¬ì—ì„œ í•´ì œ
+	if (m_txBG != -1)
+	{
+		g2_TextureRelease(m_txBG);
+		m_txBG = -1;
+	}
 
 	return 0;
 }

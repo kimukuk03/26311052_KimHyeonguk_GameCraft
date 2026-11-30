@@ -15,6 +15,7 @@ class GameScene
 {
 public:
 	GameScene();
+	virtual ~GameScene();
 
 	virtual int Init();
 	virtual int Destroy();

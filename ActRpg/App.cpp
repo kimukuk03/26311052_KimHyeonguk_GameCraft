@@ -1,5 +1,6 @@
 ﻿#include "App.h"
 #include "GameInput.h"
+#include "GameSound.h"
 #include "GameScene.h"
 #include "SceneBegin.h"
 #include "SceneLobby.h"
@@ -23,7 +24,8 @@ App::App()
 
 App::~App()
 {
-
+	//혹시 Destroy가 불리지 않았어도 여기서 정리한다
+	Destroy();
 }
 
 int App::Init()
@@ -40,6 +42,12 @@ int App::Init()
 	// 폰트 파일 로드
 	g2_FontRegisterFile("resource/netmarbleM.ttf");
 
+	// UI 단색 이미지 로드
+	GraphicEngine::LoadUiAssets();
+
+	// 효과음 로드
+	GameSound::Init();
+
 	// Input 초기화
 	if (0 > m_pGameInput->Init())
 	{
@@ -48,7 +56,7 @@ int App::Init()
 	}
 
 	//게임 씬 초기화
-	if(0> m_pGameScene->Init())
+	if (0 > m_pGameScene->Init())
 	{
 		Destroy();
 		return -3;
@@ -59,16 +67,49 @@ int App::Init()
 
 void App::Destroy()
 {
+	//두 번 호출되어도 안전하게
+	if (m_destroyed)
+	{
+		return;
+	}
+
+	m_destroyed = true;
+
+	//현재 씬이 쥐고 있는 리소스부터 정리
+	if (m_pGameScene)
+	{
+		m_pGameScene->Destroy();
+		m_pGameScene = nullptr;
+	}
+
+	//생성한 모든 씬 해제
+	for (size_t i = 0; i < m_sceneList.size(); i++)
+	{
+		delete m_sceneList[i];
+		m_sceneList[i] = nullptr;
+	}
+
+	m_sceneList.clear();
+
+	//효과음 해제
+	GameSound::Release();
+
+	//UI 이미지 해제
+	GraphicEngine::ReleaseUiAssets();
+
 	if (m_pGameInput) {
 		delete m_pGameInput; m_pGameInput = nullptr;
-	}
-	if (m_pGameScene) {
-		delete m_pGameScene; m_pGameScene = nullptr;
 	}
 }
 
 int  App::Update()
 {
+	//정리가 끝난 뒤에는 아무것도 하지 않는다
+	if (m_destroyed || m_pGameScene == nullptr)
+	{
+		return 0;
+	}
+
 	// update change scene
 	if (m_sceneChanged)
 	{
@@ -102,6 +143,11 @@ int  App::Update()
 
 int  App::Render()
 {
+	if (m_destroyed || m_pGameScene == nullptr)
+	{
+		return 0;
+	}
+
 	// GameScene 렌더링
 	if (0 > m_pGameScene->Render())
 	{
@@ -124,4 +170,3 @@ void App::ChangeScene(GAME_PHASE nextScene)
 	m_sceneChanged = true;
 	m_sceneNext = nextScene;
 }
-

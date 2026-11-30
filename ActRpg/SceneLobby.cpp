@@ -1,19 +1,43 @@
-#include "SceneLobby.h"
+Ôªø#include "SceneLobby.h"
 #include "App.h"
 #include "GraphicEngine.h"
 #include "GameInput.h"
+#include "GameSound.h"
+
+#include <Windows.h>
 
 extern App* g_pApp;
 
 SceneLobby::SceneLobby()
 {
+	m_message = "SceneLobby";
 }
 
 int SceneLobby::Init()
 {
 	GameScene::Init();
 
-	m_txLobbyBG = g2_TextureLoad("resource/BG/BG_lobby.png");
+	//Î∏åÎ¶¨Ìïë Í∏ÄÍº¥ (Ìïú Î≤àÎßå ÏÉùÏÑ±)
+	if (m_fontTitle == -1)
+	{
+		m_fontTitle = g2_FontCreate("netmarble Medium", 40);
+	}
+
+	if (m_fontBody == -1)
+	{
+		m_fontBody = g2_FontCreate("netmarble Medium", 22);
+	}
+
+	m_txLobbyBG = g2_TextureLoad("resource/BG/BG_lobby.png", 0);
+
+	m_enterTime = GetTickCount64();
+
+	g2_SetCursorShow(1);
+
+	//Î©îÎâ¥ Î∞∞Í≤ΩÏùå (Ïù¥ÎØ∏ ÌùêÎ•¥Í≥† ÏûàÏúºÎ©¥ Í∑∏ÎåÄÎ°ú Ïù¥Ïñ¥ÏßÑÎã§)
+	GameSound::PlayBgm(
+		GameSound::SND_BGM_MENU
+	);
 
 	return 0;
 }
@@ -31,10 +55,18 @@ int SceneLobby::Destroy()
 
 int SceneLobby::Update()
 {
-	// ∏∂øÏΩ∫ øﬁ¬  ≈¨∏Ø Ω√ «√∑π¿Ã »≠∏È¿∏∑Œ ¿Ãµø
+	// ÎßàÏö∞Ïä§ ÏôºÏ™Ω ÌÅ¥Î¶≠ Ïãú ÌîåÎ†àÏù¥ ÌôîÎ©¥ÏúºÎ°ú Ïù¥Îèô
 	if (GetGameInput()->GetMouseEvent(0) == EInput::EINPUT_DOWN)
 	{
+		GameSound::Play(GameSound::SND_UI_CLICK);
+
 		g_pApp->ChangeScene(GAME_PHASE::SCENE_PLAY);
+	}
+
+	// ESCÎ°ú Ï¢ÖÎ£å
+	if (GetGameInput()->GetKeyState(VK_ESCAPE))
+	{
+		PostQuitMessage(0);
 	}
 
 	return 0;
@@ -42,13 +74,13 @@ int SceneLobby::Update()
 
 int SceneLobby::Render()
 {
+	float screenW = (float)g2_GetScnW();
+	float screenH = (float)g2_GetScnH();
+
 	// =========================
-	// 1. πË∞Ê ¿ÃπÃ¡ˆ ¿¸√º √‚∑¬
+	// 1. Î∞∞Í≤Ω Ïù¥ÎØ∏ÏßÄ Ï†ÑÏ≤¥ Ï∂úÎ†•
 	// =========================
 	{
-		float screenW = (float)g2_GetScnW();
-		float screenH = (float)g2_GetScnH();
-
 		float imageW = (float)g2_TextureWidth(m_txLobbyBG);
 		float imageH = (float)g2_TextureHeight(m_txLobbyBG);
 
@@ -59,52 +91,128 @@ int SceneLobby::Render()
 	}
 
 	// =========================
-	// 2. Ω∫≈◊¿Ã¡ˆ ¡¶∏Ò
+	// 2. Î∏åÎ¶¨Ìïë Ìå®ÎÑê
+	// =========================
+	const float panelX = 48.0f;
+	const float panelY = 52.0f;
+	const float panelW = 470.0f;
+	const float panelH = 440.0f;
+
+	GraphicEngine::DrawRect(
+		panelX, panelY, panelW, panelH,
+		GraphicEngine::UI_PANEL
+	);
+
+	GraphicEngine::DrawFrame(
+		panelX, panelY, panelW, panelH,
+		3.0f,
+		GraphicEngine::UI_CYAN
+	);
+
+	//Ï†úÎ™© Ï§Ñ Í∞ïÏ°∞
+	GraphicEngine::DrawRect(
+		panelX, panelY, panelW, 56.0f,
+		GraphicEngine::UI_SLOT
+	);
+
+	{
+		RECT titleRect{
+			(LONG)(panelX + 20.0f),
+			(LONG)(panelY + 8.0f),
+			(LONG)(panelX + panelW - 10.0f),
+			(LONG)(panelY + 54.0f)
+		};
+
+		g2_FontDrawText(m_fontTitle, titleRect, 0xFF8CE0FF, "MISSION BRIEFING");
+	}
+
+	// =========================
+	// 3. ÏûÑÎ¨¥ Ï†ïÎ≥¥
 	// =========================
 	{
-		RECT titleRect{ 60, 40, 500, 100 };
-		g2_FontDrawText(m_font1, titleRect, 0xFFFFFFFF, "STAGE 1");
+		RECT r{
+			(LONG)(panelX + 20.0f), (LONG)(panelY + 74.0f),
+			(LONG)(panelX + panelW - 10.0f), (LONG)(panelY + 108.0f)
+		};
+		g2_FontDrawText(m_fontBody, r, 0xFFFFFFFF, "STAGE 1   FORWARD BARRACKS");
 	}
 
 	{
-		RECT subTitleRect{ 60, 100, 700, 160 };
-		g2_FontDrawText(m_font1, subTitleRect, 0xFFFFFFFF, "FORWARD BARRACKS");
+		RECT r{
+			(LONG)(panelX + 20.0f), (LONG)(panelY + 104.0f),
+			(LONG)(panelX + panelW - 10.0f), (LONG)(panelY + 138.0f)
+		};
+		g2_FontDrawText(m_fontBody, r, 0xFFFFFFFF, "STAGE 2   HYDRALISK NEST");
+	}
+
+	{
+		RECT r{
+			(LONG)(panelX + 20.0f), (LONG)(panelY + 134.0f),
+			(LONG)(panelX + panelW - 10.0f), (LONG)(panelY + 168.0f)
+		};
+		g2_FontDrawText(m_fontBody, r, 0xFFFF6666, "STAGE 3   ULTRALISK CAVERN");
+	}
+
+	//Íµ¨Î∂ÑÏÑ†
+	GraphicEngine::DrawRect(
+		panelX + 20.0f, panelY + 182.0f,
+		panelW - 40.0f, 2.0f,
+		GraphicEngine::UI_GRAY
+	);
+
+	// =========================
+	// 4. Ï°∞ÏûëÎ≤ï
+	// =========================
+	{
+		RECT r{
+			(LONG)(panelX + 20.0f), (LONG)(panelY + 196.0f),
+			(LONG)(panelX + panelW - 10.0f), (LONG)(panelY + 230.0f)
+		};
+		g2_FontDrawText(m_fontBody, r, 0xFF8CE0FF, "[ CONTROL ]");
+	}
+
+	const char* controlText[4] =
+	{
+		"W A S D      MOVE",
+		"MOUSE        AIM",
+		"LEFT CLICK   FIRE",
+		"ESC          EXIT"
+	};
+
+	for (int i = 0; i < 4; i++)
+	{
+		RECT r{
+			(LONG)(panelX + 30.0f),
+			(LONG)(panelY + 232.0f + i * 30.0f),
+			(LONG)(panelX + panelW - 10.0f),
+			(LONG)(panelY + 266.0f + i * 30.0f)
+		};
+
+		g2_FontDrawText(m_fontBody, r, 0xFFFFFFFF, controlText[i]);
 	}
 
 	// =========================
-	// 3. Ω√¿€ æ»≥ª
+	// 5. ÏãúÏûë ÏïàÎÇ¥ (ÍπúÎπ°ÏûÑ)
 	// =========================
 	{
-		RECT startRect{ 60, 180, 700, 240 };
-		g2_FontDrawText(m_font1, startRect, 0xFFFFFF00, "CLICK TO START");
-	}
+		unsigned long long elapsed =
+			GetTickCount64() - m_enterTime;
 
-	// =========================
-	// 4. ¡∂¿€π˝ æ»≥ª
-	// =========================
-	{
-		RECT guideTitleRect{ 60, 300, 400, 350 };
-		g2_FontDrawText(m_font1, guideTitleRect, 0xFFFFFFFF, "[CONTROL]");
-	}
+		//600ms Ï£ºÍ∏∞Î°ú ÍπúÎπ°Ïù∏Îã§
+		bool visible =
+			((elapsed / 600) % 2) == 0;
 
-	{
-		RECT guide1{ 60, 350, 500, 390 };
-		g2_FontDrawText(m_font1, guide1, 0xFFFFFFFF, "W A S D  : MOVE");
-	}
+		if (visible)
+		{
+			RECT r{
+				(LONG)(panelX + 20.0f),
+				(LONG)(panelY + panelH - 64.0f),
+				(LONG)(panelX + panelW - 10.0f),
+				(LONG)(panelY + panelH - 18.0f)
+			};
 
-	{
-		RECT guide2{ 60, 390, 500, 430 };
-		g2_FontDrawText(m_font1, guide2, 0xFFFFFFFF, "MOUSE    : AIM");
-	}
-
-	{
-		RECT guide3{ 60, 430, 500, 470 };
-		g2_FontDrawText(m_font1, guide3, 0xFFFFFFFF, "L-CLICK  : ATTACK");
-	}
-
-	{
-		RECT guide4{ 60, 470, 500, 510 };
-		g2_FontDrawText(m_font1, guide4, 0xFFFFFFFF, "ESC      : EXIT");
+			g2_FontDrawText(m_fontTitle, r, 0xFFFFE066, "CLICK TO DEPLOY");
+		}
 	}
 
 	return 0;

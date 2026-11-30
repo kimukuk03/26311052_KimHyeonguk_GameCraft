@@ -1,4 +1,4 @@
-#pragma once
+ï»¿#pragma once
 #include "GameScene.h"
 
 class SceneBegin : public GameScene
@@ -6,19 +6,27 @@ class SceneBegin : public GameScene
 public:
 	SceneBegin();
 
-	// ¸ŞÀÎ È­¸é ÀÌ¹ÌÁö ºÒ·¯¿À±â
+	// ì‹œì‘ í™”ë©´ ì´ë¯¸ì§€ ë¶ˆëŸ¬ì˜¤ê¸°
 	int Init() override;
 
-	// ÀÔ·Â Ã³¸®
+	// ì…ë ¥ ì²˜ë¦¬
 	int Update() override;
 
-	// ¸ŞÀÎ È­¸é Ãâ·Â
+	// ì‹œì‘ í™”ë©´ ì¶œë ¥
 	int Render() override;
 
-	// ÀÌ¹ÌÁö ¸Ş¸ğ¸® ÇØÁ¦
+	// ì´ë¯¸ì§€ ë©”ëª¨ë¦¬ í•´ì œ
 	int Destroy() override;
 
+private:
+	// ë§ˆìš°ìŠ¤ê°€ ë²„íŠ¼ ìœ„ì— ìˆëŠ”ì§€ ê²€ì‚¬
+	bool IsMouseOnStart(int mouseX, int mouseY) const;
+	bool IsMouseOnExit(int mouseX, int mouseY) const;
+
 protected:
-	// ¸ŞÀÎ È­¸é ¹è°æ ÀÌ¹ÌÁöÀÇ ÅØ½ºÃ³ ¹øÈ£
+	// ì‹œì‘ í™”ë©´ ë°°ê²½ ì´ë¯¸ì§€ì˜ í…ìŠ¤ì²˜ ë²ˆí˜¸
 	int m_txBG = -1;
+
+	// ì§€ê¸ˆ ë§ˆìš°ìŠ¤ê°€ ì˜¬ë¼ê°€ ìˆëŠ” ë²„íŠ¼ (0:ì—†ìŒ, 1:START, 2:EXIT)
+	int m_hoverButton = 0;
 };

@@ -1,43 +1,21 @@
 ﻿#include "GameMob.h"
+#include "GameSound.h"
 #include "glc2d.h"
 
 #include <Windows.h>
 #include <cmath>
 #include <cstdio>
 
-int GameMob::s_txMove[3][8][4];
-int GameMob::s_txProjectile = -1;
-
-int GameMob::s_attackSound[3] =
+namespace
 {
-	-1, -1, -1
-};
+	//사망 연출 한 장당 재생 시간
+	const unsigned long long DEATH_FRAME_TIME = 120;
 
-int GameMob::s_deathSound[3] =
-{
-	-1, -1, -1
-};
+	//공격 동작을 보여주는 시간
+	const unsigned long long ATTACK_ANIM_TIME = 320;
 
-bool GameMob::s_loaded[3] =
-{
-	false, false, false
-};
-
-GameMob::GameMob()
-{
-}
-
-void GameMob::LoadSharedResources(MobType type)
-{
-	int typeIndex =
-		(int)type;
-
-	if (s_loaded[typeIndex])
-	{
-		return;
-	}
-
-	const char* directionNames[8] =
+	//8방향 이미지 파일 이름
+	const char* g_directionName[8] =
 	{
 		"down",
 		"down_left",
@@ -48,6 +26,63 @@ void GameMob::LoadSharedResources(MobType type)
 		"right",
 		"down_right"
 	};
+}
+
+int  GameMob::s_txMove[3][8][4];
+int  GameMob::s_txZerglingAttack[8][4];
+int  GameMob::s_txZerglingAttackEffect[4];
+int  GameMob::s_txZerglingDeath[5];
+int  GameMob::s_txSplat[5];
+int  GameMob::s_txProjectile = -1;
+
+bool GameMob::s_loaded[3] =
+{
+	false, false, false
+};
+
+bool GameMob::s_commonLoaded = false;
+
+GameMob::GameMob()
+{
+}
+
+void GameMob::LoadSharedResources(MobType type)
+{
+	char path[256];
+
+	//모든 몬스터가 함께 쓰는 이펙트
+	if (!s_commonLoaded)
+	{
+		//사망 이펙트
+		for (int i = 0; i < 5; i++)
+		{
+			sprintf_s(
+				path,
+				"resource/effect/splat_%02d.png",
+				i + 1
+			);
+
+			//컬러키를 0으로 넘겨 흰색이 사라지지 않게 한다
+			s_txSplat[i] =
+				g2_TextureLoad(path, 0);
+		}
+
+		//히드라 투사체
+		s_txProjectile =
+			g2_TextureLoad(
+				"resource/character/hydralisk/projectile/projectile_01.png", 0
+			);
+
+		s_commonLoaded = true;
+	}
+
+	int typeIndex =
+		(int)type;
+
+	if (s_loaded[typeIndex])
+	{
+		return;
+	}
 
 	const char* basePath = "";
 
@@ -67,8 +102,6 @@ void GameMob::LoadSharedResources(MobType type)
 			"resource/character/ultralisk/move";
 	}
 
-	char path[256];
-
 	//8방향 x 4프레임 자동 로드
 	for (int dir = 0; dir < 8; dir++)
 	{
@@ -78,63 +111,57 @@ void GameMob::LoadSharedResources(MobType type)
 				path,
 				"%s/move_%s_%02d.png",
 				basePath,
-				directionNames[dir],
+				g_directionName[dir],
 				frame + 1
 			);
 
 			s_txMove[typeIndex][dir][frame] =
-				g2_TextureLoad(path);
+				g2_TextureLoad(path, 0);
 		}
 	}
 
-	//저글링 사운드
+	//저글링만 공격 동작과 사망 이미지를 따로 가지고 있다
 	if (type == MobType::ZERGLING)
 	{
-		s_attackSound[typeIndex] =
-			g2_SoundLoad(
-				"resource/sound/zergling_attack.wav"
-			);
-
-		s_deathSound[typeIndex] =
-			g2_SoundLoad(
-				"resource/sound/zergling_death.wav"
-			);
-	}
-
-	//히드라 사운드와 투사체
-	else if (type == MobType::HYDRALISK)
-	{
-		s_attackSound[typeIndex] =
-			g2_SoundLoad(
-				"resource/sound/hydralisk_attack.wav"
-			);
-
-		s_deathSound[typeIndex] =
-			g2_SoundLoad(
-				"resource/sound/hydralisk_death.wav"
-			);
-
-		if (s_txProjectile == -1)
+		for (int dir = 0; dir < 8; dir++)
 		{
-			s_txProjectile =
-				g2_TextureLoad(
-					"resource/character/hydralisk/projectile/projectile_01.png"
+			for (int frame = 0; frame < 4; frame++)
+			{
+				sprintf_s(
+					path,
+					"resource/character/zergling_split_assets/attack/attack_%s_%02d.png",
+					g_directionName[dir],
+					frame + 1
 				);
+
+				s_txZerglingAttack[dir][frame] =
+					g2_TextureLoad(path, 0);
+			}
 		}
-	}
 
-	//울트라 사운드
-	else
-	{
-		s_attackSound[typeIndex] =
-			g2_SoundLoad(
-				"resource/sound/ultralisk_attack.wav"
+		for (int frame = 0; frame < 4; frame++)
+		{
+			sprintf_s(
+				path,
+				"resource/character/zergling_split_assets/attack_effect/attack_effect_%02d.png",
+				frame + 1
 			);
 
-		s_deathSound[typeIndex] =
-			g2_SoundLoad(
-				"resource/sound/ultralisk_death.wav"
+			s_txZerglingAttackEffect[frame] =
+				g2_TextureLoad(path, 0);
+		}
+
+		for (int frame = 0; frame < 5; frame++)
+		{
+			sprintf_s(
+				path,
+				"resource/character/zergling_split_assets/death/death_%02d.png",
+				frame + 1
 			);
+
+			s_txZerglingDeath[frame] =
+				g2_TextureLoad(path, 0);
+		}
 	}
 
 	s_loaded[typeIndex] = true;
@@ -149,6 +176,11 @@ int GameMob::Init(MobType type)
 	m_projectiles.clear();
 
 	m_isDead = false;
+	m_deathStartTime = 0;
+	m_attackAnimStartTime = 0;
+
+	m_dropHealPack = false;
+	m_healPackTaken = false;
 
 	m_facingDir = 0;
 	m_moveFrame = 0;
@@ -209,24 +241,26 @@ int GameMob::Init(MobType type)
 	//울트라
 	else
 	{
-		m_maxHp = 700;
-		m_hp = 700;
+		//세 마리가 함께 나오므로 한 마리당 체력을 낮췄다
+		m_maxHp = 480;
+		m_hp = 480;
 
-		m_moveSpeed = 40.0f;
+		//보스다운 압박감을 주도록 이동 속도를 크게 올렸다
+		m_moveSpeed = 112.0f;
 
 		m_collisionW = 90.0f;
 		m_collisionH = 80.0f;
 
-		m_renderScale = 0.40f;
+		m_renderScale = 0.42f;
 
 		m_attackType =
 			MobAttackType::MELEE;
 
-		m_attackRange = 90.0f;
+		m_attackRange = 95.0f;
 
-		m_attackDamage = 30;
+		m_attackDamage = 25;
 
-		m_attackCooldown = 1100;
+		m_attackCooldown = 900;
 	}
 
 	return 0;
@@ -257,23 +291,24 @@ void GameMob::Update(
 		return;
 	}
 
+	//마린이 죽으면 더 이상 쫓지 않는다
+	if (target->IsDead())
+	{
+		m_isMoving = false;
+		return;
+	}
+
 	float targetX =
-		target->GetX() + 17.5f;
+		target->GetCenterX();
 
 	float targetY =
-		target->GetY() + 17.5f;
-
-	float mobCenterX =
-		m_x + m_collisionW * 0.5f;
-
-	float mobCenterY =
-		m_y + m_collisionH * 0.5f;
+		target->GetCenterY();
 
 	float dx =
-		targetX - mobCenterX;
+		targetX - GetCenterX();
 
 	float dy =
-		targetY - mobCenterY;
+		targetY - GetCenterY();
 
 	float distance =
 		sqrtf(
@@ -356,7 +391,7 @@ void GameMob::Update(
 	{
 		if (
 			currentTime - m_lastMoveAnimTime
-		> 120
+			> 120
 			)
 		{
 			m_moveFrame++;
@@ -466,15 +501,28 @@ void GameMob::AttackTarget(
 		return;
 	}
 
-	int typeIndex =
-		(int)m_type;
+	//공격 동작 시작
+	m_attackAnimStartTime = currentTime;
 
 	//공격 사운드
-	if (s_attackSound[typeIndex] != -1)
+	if (m_type == MobType::ZERGLING)
 	{
-		g2_SoundPlay(
-			s_attackSound[typeIndex],
-			false
+		GameSound::PlayThrottled(
+			GameSound::SND_ZERGLING_ATTACK,
+			90
+		);
+	}
+	else if (m_type == MobType::HYDRALISK)
+	{
+		GameSound::PlayThrottled(
+			GameSound::SND_HYDRA_FIRE,
+			90
+		);
+	}
+	else
+	{
+		GameSound::Play(
+			GameSound::SND_ULTRA_ATTACK
 		);
 	}
 
@@ -487,6 +535,14 @@ void GameMob::AttackTarget(
 		target->Damage(
 			m_attackDamage
 		);
+
+		//울트라는 타격음을 한 번 더 얹는다
+		if (m_type == MobType::ULTRALISK)
+		{
+			GameSound::Play(
+				GameSound::SND_ULTRA_HIT
+			);
+		}
 	}
 
 	//원거리 공격
@@ -508,10 +564,10 @@ void GameMob::ShootProjectile(
 )
 {
 	float startX =
-		m_x + m_collisionW * 0.5f;
+		GetCenterX();
 
 	float startY =
-		m_y + m_collisionH * 0.5f;
+		GetCenterY();
 
 	float dx =
 		targetX - startX;
@@ -541,8 +597,8 @@ void GameMob::ShootProjectile(
 	projectile.dirX = dx;
 	projectile.dirY = dy;
 
-	projectile.speed = 320.0f;
-	projectile.life = 3.0f;
+	projectile.speed = 430.0f;
+	projectile.life = 2.6f;
 
 	m_projectiles.push_back(
 		projectile
@@ -603,24 +659,32 @@ void GameMob::UpdateProjectiles(
 		}
 
 		//마린 충돌
-		float playerX =
-			target->GetX();
-
-		float playerY =
-			target->GetY();
-
-		if (
-			p.x >= playerX &&
-			p.x <= playerX + 35.0f &&
-			p.y >= playerY &&
-			p.y <= playerY + 35.0f
-			)
+		if (!remove && !target->IsDead())
 		{
-			target->Damage(
-				m_attackDamage
-			);
+			float playerX = target->GetX();
+			float playerY = target->GetY();
 
-			remove = true;
+			float playerW = target->GetCollisionWidth();
+			float playerH = target->GetCollisionHeight();
+
+			if (
+				p.x >= playerX &&
+				p.x <= playerX + playerW &&
+				p.y >= playerY &&
+				p.y <= playerY + playerH
+				)
+			{
+				target->Damage(
+					m_attackDamage
+				);
+
+				GameSound::PlayThrottled(
+					GameSound::SND_HYDRA_HIT,
+					120
+				);
+
+				remove = true;
+			}
 		}
 
 		if (p.life <= 0.0f)
@@ -674,29 +738,57 @@ int GameMob::Damage(int damage)
 		return 0;
 	}
 
-	m_hp -= damage;
+	int remainHp =
+		GameCharacter::Damage(damage);
 
-	if (m_hp <= 0)
+	if (remainHp <= 0)
 	{
-		m_hp = 0;
 		m_isDead = true;
 
-		int typeIndex =
-			(int)m_type;
+		m_deathStartTime =
+			GetTickCount64();
 
-		if (
-			s_deathSound[typeIndex]
-			!= -1
-			)
+		//종류에 따라 힐팩을 남길 확률을 정한다
+		int dropChance = 30;
+
+		if (m_type == MobType::HYDRALISK)
 		{
-			g2_SoundPlay(
-				s_deathSound[typeIndex],
-				false
+			dropChance = 45;
+		}
+		else if (m_type == MobType::ULTRALISK)
+		{
+			//보스는 반드시 남긴다
+			dropChance = 100;
+		}
+
+		//시간 값을 섞어 간단한 난수로 쓴다
+		int roll =
+			(int)((m_deathStartTime / 7 + (unsigned long long)(m_x + m_y)) % 100);
+
+		m_dropHealPack = roll < dropChance;
+
+		//종류별 사망음
+		if (m_type == MobType::ZERGLING)
+		{
+			GameSound::Play(
+				GameSound::SND_ZERGLING_DEATH
+			);
+		}
+		else if (m_type == MobType::HYDRALISK)
+		{
+			GameSound::Play(
+				GameSound::SND_HYDRA_DEATH
+			);
+		}
+		else
+		{
+			GameSound::Play(
+				GameSound::SND_ULTRA_DEATH
 			);
 		}
 	}
 
-	return m_hp;
+	return remainHp;
 }
 
 bool GameMob::IsDead() const
@@ -704,14 +796,158 @@ bool GameMob::IsDead() const
 	return m_isDead;
 }
 
-float GameMob::GetCollisionWidth() const
+MobType GameMob::GetType() const
 {
-	return m_collisionW;
+	return m_type;
 }
 
-float GameMob::GetCollisionHeight() const
+//힐팩 드랍 여부를 한 번만 돌려준다
+bool GameMob::TakeHealPackDrop()
 {
-	return m_collisionH;
+	if (!m_dropHealPack || m_healPackTaken)
+	{
+		return false;
+	}
+
+	m_healPackTaken = true;
+
+	return true;
+}
+
+void GameMob::PushBy(float dx, float dy)
+{
+	m_x += dx;
+	m_y += dy;
+}
+
+//사망 연출과 시체
+void GameMob::RenderCorpse(
+	float cameraX,
+	float cameraY,
+	float cameraZoom
+)
+{
+	if (!m_isDead)
+	{
+		return;
+	}
+
+	unsigned long long elapsed =
+		GetTickCount64() - m_deathStartTime;
+
+	int frame =
+		(int)(elapsed / DEATH_FRAME_TIME);
+
+	if (frame > 4)
+	{
+		frame = 4;
+	}
+
+	//마지막 장면부터 서서히 옅어져 시체로 남는다
+	unsigned long alpha = 255;
+
+	unsigned long long fadeStart =
+		DEATH_FRAME_TIME * 5;
+
+	if (elapsed > fadeStart)
+	{
+		unsigned long long fade =
+			elapsed - fadeStart;
+
+		if (fade >= 900)
+		{
+			alpha = 70;
+		}
+		else
+		{
+			alpha =
+				(unsigned long)(255 - (fade * 185) / 900);
+		}
+	}
+
+	unsigned long corpseColor =
+		(alpha << 24) | 0x00FFFFFF;
+
+	//저글링은 전용 사망 이미지를 쓴다
+	if (m_type == MobType::ZERGLING)
+	{
+		int texture =
+			s_txZerglingDeath[frame];
+
+		if (texture == -1)
+		{
+			return;
+		}
+
+		VEC2 position{
+			(m_x - cameraX) * cameraZoom,
+			(m_y - cameraY) * cameraZoom
+		};
+
+		VEC2 scale{
+			m_renderScale * cameraZoom,
+			m_renderScale * cameraZoom
+		};
+
+		g2_Draw2D(
+			texture,
+			nullptr,
+			&position,
+			&scale,
+			nullptr,
+			0.0f,
+			corpseColor
+		);
+
+		return;
+	}
+
+	//히드라와 울트라는 공용 이펙트를 쓴다
+	int texture =
+		s_txSplat[frame];
+
+	if (texture == -1)
+	{
+		return;
+	}
+
+	float sourceW =
+		(float)g2_TextureWidth(texture);
+
+	float sourceH =
+		(float)g2_TextureHeight(texture);
+
+	if (sourceW <= 0.0f || sourceH <= 0.0f)
+	{
+		return;
+	}
+
+	//충돌 박스보다 조금 크게 깔아 준다
+	float splatSize =
+		m_collisionW * 1.5f * cameraZoom;
+
+	VEC2 scale{
+		splatSize / sourceW,
+		splatSize / sourceH
+	};
+
+	VEC2 position{
+		(GetCenterX() - cameraX) * cameraZoom
+			- splatSize * 0.5f,
+
+		(GetCenterY() - cameraY) * cameraZoom
+			- splatSize * 0.5f
+	};
+
+	g2_Draw2D(
+		texture,
+		nullptr,
+		&position,
+		&scale,
+		nullptr,
+		0.0f,
+		corpseColor
+	);
 }
 
 void GameMob::Render(
@@ -720,6 +956,9 @@ void GameMob::Render(
 	float cameraZoom
 )
 {
+	unsigned long long currentTime =
+		GetTickCount64();
+
 	//살아있는 몬스터 출력
 	if (!m_isDead)
 	{
@@ -739,15 +978,104 @@ void GameMob::Render(
 				* cameraZoom
 		};
 
-		g2_Draw2D(
+		//공격 중인지 확인
+		bool isAttacking =
+			(currentTime - m_attackAnimStartTime)
+			< ATTACK_ANIM_TIME;
+
+		int texture =
 			s_txMove[(int)m_type]
 			[m_facingDir]
-			[m_moveFrame],
+			[m_moveFrame];
 
+		//저글링은 공격 동작 이미지를 가지고 있다
+		if (
+			isAttacking &&
+			m_type == MobType::ZERGLING
+			)
+		{
+			int attackFrame =
+				(int)(
+					(currentTime - m_attackAnimStartTime)
+					/ (ATTACK_ANIM_TIME / 4)
+					);
+
+			if (attackFrame > 3)
+			{
+				attackFrame = 3;
+			}
+
+			int attackTexture =
+				s_txZerglingAttack[m_facingDir][attackFrame];
+
+			if (attackTexture != -1)
+			{
+				texture = attackTexture;
+			}
+		}
+
+		g2_Draw2D(
+			texture,
 			nullptr,
 			&position,
 			&scale
 		);
+
+		//저글링 타격 이펙트
+		if (
+			isAttacking &&
+			m_type == MobType::ZERGLING
+			)
+		{
+			int effectFrame =
+				(int)(
+					(currentTime - m_attackAnimStartTime)
+					/ (ATTACK_ANIM_TIME / 4)
+					);
+
+			if (effectFrame > 3)
+			{
+				effectFrame = 3;
+			}
+
+			int effectTexture =
+				s_txZerglingAttackEffect[effectFrame];
+
+			if (effectTexture != -1)
+			{
+				float sourceW =
+					(float)g2_TextureWidth(effectTexture);
+
+				float sourceH =
+					(float)g2_TextureHeight(effectTexture);
+
+				if (sourceW > 0.0f && sourceH > 0.0f)
+				{
+					float effectSize =
+						42.0f * cameraZoom;
+
+					VEC2 effectScale{
+						effectSize / sourceW,
+						effectSize / sourceH
+					};
+
+					VEC2 effectPosition{
+						(GetCenterX() - cameraX) * cameraZoom
+							- effectSize * 0.5f,
+
+						(GetCenterY() - cameraY) * cameraZoom
+							- effectSize * 0.5f
+					};
+
+					g2_Draw2D(
+						effectTexture,
+						nullptr,
+						&effectPosition,
+						&effectScale
+					);
+				}
+			}
+		}
 	}
 
 	//히드라 투사체 출력
@@ -756,6 +1084,31 @@ void GameMob::Render(
 		MobType::HYDRALISK
 		)
 	{
+		if (s_txProjectile == -1)
+		{
+			return;
+		}
+
+		float sourceW =
+			(float)g2_TextureWidth(s_txProjectile);
+
+		float sourceH =
+			(float)g2_TextureHeight(s_txProjectile);
+
+		if (sourceW <= 0.0f || sourceH <= 0.0f)
+		{
+			return;
+		}
+
+		//화면에서 약 20픽셀 크기로 보이게 맞춘다
+		float projectileSize =
+			20.0f * cameraZoom;
+
+		VEC2 scale{
+			projectileSize / sourceW,
+			projectileSize / sourceH
+		};
+
 		for (
 			int i = 0;
 			i < (int)m_projectiles.size();
@@ -763,16 +1116,11 @@ void GameMob::Render(
 			)
 		{
 			VEC2 position{
-				(m_projectiles[i].x - cameraX)
-					* cameraZoom,
+				(m_projectiles[i].x - cameraX) * cameraZoom
+					- projectileSize * 0.5f,
 
-				(m_projectiles[i].y - cameraY)
-					* cameraZoom
-			};
-
-			VEC2 scale{
-				0.08f * cameraZoom,
-				0.08f * cameraZoom
+				(m_projectiles[i].y - cameraY) * cameraZoom
+					- projectileSize * 0.5f
 			};
 
 			g2_Draw2D(
@@ -832,35 +1180,70 @@ void GameMob::ReleaseSharedResources()
 			}
 		}
 
-		if (s_attackSound[type] != -1)
+		//저글링 전용 이미지 해제
+		if (type == (int)MobType::ZERGLING)
 		{
-			g2_SoundRelease(
-				s_attackSound[type]
-			);
+			for (int dir = 0; dir < 8; dir++)
+			{
+				for (int frame = 0; frame < 4; frame++)
+				{
+					if (s_txZerglingAttack[dir][frame] != -1)
+					{
+						g2_TextureRelease(
+							s_txZerglingAttack[dir][frame]
+						);
 
-			s_attackSound[type] =
-				-1;
-		}
+						s_txZerglingAttack[dir][frame] = -1;
+					}
+				}
+			}
 
-		if (s_deathSound[type] != -1)
-		{
-			g2_SoundRelease(
-				s_deathSound[type]
-			);
+			for (int frame = 0; frame < 4; frame++)
+			{
+				if (s_txZerglingAttackEffect[frame] != -1)
+				{
+					g2_TextureRelease(
+						s_txZerglingAttackEffect[frame]
+					);
 
-			s_deathSound[type] =
-				-1;
+					s_txZerglingAttackEffect[frame] = -1;
+				}
+			}
+
+			for (int frame = 0; frame < 5; frame++)
+			{
+				if (s_txZerglingDeath[frame] != -1)
+				{
+					g2_TextureRelease(
+						s_txZerglingDeath[frame]
+					);
+
+					s_txZerglingDeath[frame] = -1;
+				}
+			}
 		}
 
 		s_loaded[type] = false;
 	}
 
-	if (s_txProjectile != -1)
+	//공용 이펙트 해제
+	if (s_commonLoaded)
 	{
-		g2_TextureRelease(
-			s_txProjectile
-		);
+		for (int frame = 0; frame < 5; frame++)
+		{
+			if (s_txSplat[frame] != -1)
+			{
+				g2_TextureRelease(s_txSplat[frame]);
+				s_txSplat[frame] = -1;
+			}
+		}
 
-		s_txProjectile = -1;
+		if (s_txProjectile != -1)
+		{
+			g2_TextureRelease(s_txProjectile);
+			s_txProjectile = -1;
+		}
+
+		s_commonLoaded = false;
 	}
 }

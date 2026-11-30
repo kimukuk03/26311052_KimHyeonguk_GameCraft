@@ -1,5 +1,6 @@
 ﻿#include "GamePlayer.h"
 #include "GameInput.h"
+#include "GameSound.h"
 #include "App.h"
 #include "glc2d.h"
 
@@ -7,13 +8,50 @@
 #include <cmath>
 #include <cstdio>
 
+namespace
+{
+	//사망 연출 한 장당 재생 시간
+	const unsigned long long DEATH_FRAME_TIME = 130;
+
+	//사격 자세를 유지하는 시간
+	const unsigned long long ATTACK_POSE_TIME = 150;
+
+	//총구 화염이 보이는 시간
+	const unsigned long long MUZZLE_FLASH_TIME = 60;
+
+	//스팀팩 지속 시간
+	const unsigned long long STIM_DURATION = 12000;
+
+	//스팀팩 재사용 대기 시간
+	const unsigned long long STIM_COOLDOWN = 16000;
+
+	//스팀팩 사용 시 소모하는 체력
+	const int STIM_HP_COST = 10;
+
+	//스팀팩 기본 이동 속도
+	const float BASE_MOVE_SPEED = 150.0f;
+
+	//스팀팩 기본 연사 간격
+	const unsigned long long BASE_FIRE_INTERVAL = 100;
+}
+
 GamePlayer::GamePlayer()
 {
 	//텍스처 배열 초기화
 	for (int i = 0; i < 16; i++)
 	{
 		m_txMove[i] = -1;
+		m_txAttack[i] = -1;
 	}
+
+	for (int i = 0; i < 5; i++)
+	{
+		m_txDeath[i] = -1;
+	}
+
+	//마린 충돌 크기
+	m_collisionW = 35.0f;
+	m_collisionH = 35.0f;
 }
 
 int GamePlayer::Init()
@@ -29,36 +67,66 @@ int GamePlayer::Init()
 			i + 1
 		);
 
+		//컬러키를 0으로 넘겨 흰색이 사라지지 않게 한다
 		m_txMove[i] =
-			g2_TextureLoad(path);
+			g2_TextureLoad(path, 0);
+	}
+
+	//마린 사격 이미지 로드
+	for (int i = 0; i < 16; i++)
+	{
+		sprintf_s(
+			path,
+			"resource/character/marine/attack/attack_%02d.png",
+			i + 1
+		);
+
+		m_txAttack[i] =
+			g2_TextureLoad(path, 0);
+	}
+
+	//마린 사망 이미지 로드
+	for (int i = 0; i < 5; i++)
+	{
+		sprintf_s(
+			path,
+			"resource/character/marine/death/death_%02d.png",
+			i + 1
+		);
+
+		m_txDeath[i] =
+			g2_TextureLoad(path, 0);
 	}
 
 	//총알 이미지 로드
 	m_txBullet =
 		g2_TextureLoad(
-			"resource/character/marine/bullet/bullet_01.png"
+			"resource/character/marine/bullet/bullet_01.png", 0
 		);
 
 	//총구 화염 이미지 로드
 	m_txMuzzleFlash =
 		g2_TextureLoad(
-			"resource/character/muzzle/muzzle_flash.png"
+			"resource/character/muzzle/muzzle_flash.png", 0
 		);
 
-	//파일명이 muzzle_flash_radial.png인 경우도 확인
-	if (m_txMuzzleFlash == -1)
-	{
-		m_txMuzzleFlash =
-			g2_TextureLoad(
-				"resource/character/marine/muzzle/muzzle_flash_radial.png"
-			);
-	}
-	//마린 체력 초기화
+	//마린 상태 초기화
 	m_maxHp = 100;
 	m_hp = 100;
+
 	m_facingDir = 0;
 	m_moveFrame = 0;
 	m_isMoving = false;
+
+	m_isDead = false;
+	m_deathStartTime = 0;
+	m_lastHitTime = 0;
+
+	m_stimEndTime = 0;
+	m_stimReadyTime = 0;
+
+	m_moveSpeed = BASE_MOVE_SPEED;
+	m_fireInterval = BASE_FIRE_INTERVAL;
 
 	m_lastMoveAnimTime =
 		GetTickCount64();
@@ -69,9 +137,6 @@ int GamePlayer::Init()
 	m_muzzleFlashY = 0.0f;
 
 	m_bullets.clear();
-	//마린 체력 초기화
-	m_maxHp = 100;
-	m_hp = 100;
 
 	return 0;
 }
@@ -84,6 +149,13 @@ void GamePlayer::UpdateMovement(
 	float mapHeight
 )
 {
+	//죽은 뒤에는 움직이지 않는다
+	if (m_isDead)
+	{
+		m_isMoving = false;
+		return;
+	}
+
 	//프레임 시간을 초 단위로 변환
 	float deltaTime =
 		g_pApp->GetGameTime()->GetDeltaTime()
@@ -212,7 +284,7 @@ void GamePlayer::UpdateMovement(
 	{
 		if (
 			currentTime - m_lastMoveAnimTime
-	> 180
+			> 180
 			)
 		{
 			m_moveFrame++;
@@ -242,32 +314,54 @@ void GamePlayer::UpdateCombat(
 	int collisionCount
 )
 {
-	//마우스 방향으로 마린 회전
-	UpdateDirection(
-		cameraX,
-		cameraY,
-		cameraZoom
-	);
-
 	unsigned long long currentTime =
 		GetTickCount64();
 
-	//좌클릭을 누르고 있는 동안 연사
-	if (GetAsyncKeyState(VK_LBUTTON) & 0x8000)
+	//스팀팩 효과가 끝나면 원래 능력치로 되돌린다
+	if (
+		m_stimEndTime != 0 &&
+		currentTime >= m_stimEndTime
+		)
 	{
+		m_stimEndTime = 0;
+
+		m_moveSpeed = BASE_MOVE_SPEED;
+		m_fireInterval = BASE_FIRE_INTERVAL;
+	}
+
+	//살아있을 때만 조준하고 쏜다
+	if (!m_isDead)
+	{
+		//F 키를 누르는 순간 스팀팩 사용
 		if (
-			currentTime - m_lastShotTime
-			>= m_fireInterval
+			GetGameInput()->GetKeyState('F')
+			== EInput::EINPUT_DOWN
 			)
 		{
-			ShootBullet(
-				cameraX,
-				cameraY,
-				cameraZoom
-			);
+			UseStimPack();
+		}
 
-			m_lastShotTime =
-				currentTime;
+		//마우스 방향으로 마린 회전
+		UpdateDirection(
+			cameraX,
+			cameraY,
+			cameraZoom
+		);
+
+		//좌클릭을 누르고 있는 동안 연사
+		if (GetAsyncKeyState(VK_LBUTTON) & 0x8000)
+		{
+			if (
+				currentTime - m_lastShotTime
+				>= m_fireInterval
+				)
+			{
+				ShootBullet(
+					cameraX,
+					cameraY,
+					cameraZoom
+				);
+			}
 		}
 	}
 
@@ -347,39 +441,22 @@ void GamePlayer::UpdateDirection(
 	VEC3i mousePos =
 		GetGameInput()->MousePosition();
 
-	//현재 방향 이미지
-	int textureIndex =
-		m_facingDir * 2;
+	//눈에 보이는 마린 스프라이트의 한가운데를 기준으로 삼는다
+	float marineCenterX;
+	float marineCenterY;
 
-	//실제로 그려지는 마린 크기 계산
-	float marineWidth =
-		(float)g2_TextureWidth(
-			m_txMove[textureIndex]
-		)
-		* m_renderScale;
-
-	float marineHeight =
-		(float)g2_TextureHeight(
-			m_txMove[textureIndex]
-		)
-		* m_renderScale;
-
-	//마린의 월드 중심 좌표
-	float centerX =
-		m_x +
-		marineWidth * 0.5f;
-
-	float centerY =
-		m_y +
-		marineHeight * 0.5f;
+	GetSpriteCenter(
+		marineCenterX,
+		marineCenterY
+	);
 
 	//화면상의 마린 중심 좌표
 	float playerScreenX =
-		(centerX - cameraX)
+		(marineCenterX - cameraX)
 		* cameraZoom;
 
 	float playerScreenY =
-		(centerY - cameraY)
+		(marineCenterY - cameraY)
 		* cameraZoom;
 
 	//마린에서 마우스로 향하는 방향
@@ -391,9 +468,12 @@ void GamePlayer::UpdateDirection(
 		(float)mousePos.y -
 		playerScreenY;
 
+	//조준 각도 저장 (총알 회전에 사용)
+	m_aimAngle = atan2f(dy, dx);
+
 	//각도 계산
 	float angle =
-		atan2f(dy, dx)
+		m_aimAngle
 		* 180.0f
 		/ 3.14159265f;
 
@@ -460,13 +540,13 @@ void GamePlayer::UpdateDirection(
 	}
 }
 
-//현재 방향의 총구 위치 계산
-void GamePlayer::GetMuzzlePosition(
-	float& muzzleX,
-	float& muzzleY
+//그려지는 마린 스프라이트의 한가운데 (월드 좌표)
+void GamePlayer::GetSpriteCenter(
+	float& centerX,
+	float& centerY
 )
 {
-	//현재 방향 첫 번째 프레임 사용
+	//현재 방향의 첫 번째 프레임 기준
 	int textureIndex =
 		m_facingDir * 2;
 
@@ -482,58 +562,56 @@ void GamePlayer::GetMuzzlePosition(
 		)
 		* m_renderScale;
 
-	//기본 위치
-	muzzleX = m_x;
-	muzzleY = m_y;
+	//이미지를 못 읽은 경우에는 충돌 박스를 쓴다
+	if (marineWidth <= 0.0f || marineHeight <= 0.0f)
+	{
+		centerX = GetCenterX();
+		centerY = GetCenterY();
+		return;
+	}
 
-	//아래
-	if (m_facingDir == 0)
+	centerX = m_x + marineWidth * 0.5f;
+	centerY = m_y + marineHeight * 0.5f;
+}
+
+//총구 위치 계산
+//방향별 오프셋 표 대신, 마린 한가운데에서 조준 방향으로
+//총신 길이만큼 밀어낸 지점을 총구로 삼는다.
+//이렇게 하면 어느 방향을 보든 총알이 몸 앞에서 나간다.
+void GamePlayer::GetMuzzlePosition(
+	float& muzzleX,
+	float& muzzleY
+)
+{
+	float centerX;
+	float centerY;
+
+	GetSpriteCenter(centerX, centerY);
+
+	//현재 방향의 첫 번째 프레임 기준 크기
+	int textureIndex =
+		m_facingDir * 2;
+
+	float marineWidth =
+		(float)g2_TextureWidth(
+			m_txMove[textureIndex]
+		)
+		* m_renderScale;
+
+	if (marineWidth <= 0.0f)
 	{
-		muzzleX += marineWidth * 0.50f;
-		muzzleY += marineHeight * 0.78f;
+		marineWidth = m_collisionW;
 	}
-	//왼쪽 아래
-	else if (m_facingDir == 1)
-	{
-		muzzleX += marineWidth * 0.24f;
-		muzzleY += marineHeight * 0.65f;
-	}
-	//왼쪽
-	else if (m_facingDir == 2)
-	{
-		muzzleX += marineWidth * 0.10f;
-		muzzleY += marineHeight * 0.48f;
-	}
-	//왼쪽 위
-	else if (m_facingDir == 3)
-	{
-		muzzleX += marineWidth * 0.25f;
-		muzzleY += marineHeight * 0.31f;
-	}
-	//위
-	else if (m_facingDir == 4)
-	{
-		muzzleX += marineWidth * 0.50f;
-		muzzleY += marineHeight * 0.17f;
-	}
-	//오른쪽 위
-	else if (m_facingDir == 5)
-	{
-		muzzleX += marineWidth * 0.75f;
-		muzzleY += marineHeight * 0.31f;
-	}
-	//오른쪽
-	else if (m_facingDir == 6)
-	{
-		muzzleX += marineWidth * 0.90f;
-		muzzleY += marineHeight * 0.48f;
-	}
-	//오른쪽 아래
-	else
-	{
-		muzzleX += marineWidth * 0.76f;
-		muzzleY += marineHeight * 0.65f;
-	}
+
+	//몸 바깥으로 살짝 나오는 거리
+	float muzzleRadius =
+		marineWidth * 0.46f;
+
+	muzzleX =
+		centerX + cosf(m_aimAngle) * muzzleRadius;
+
+	muzzleY =
+		centerY + sinf(m_aimAngle) * muzzleRadius;
 }
 
 void GamePlayer::ShootBullet(
@@ -612,6 +690,11 @@ void GamePlayer::ShootBullet(
 	//화염 표시 시작 시간
 	m_lastShotTime =
 		GetTickCount64();
+
+	//사격음
+	GameSound::Play(
+		GameSound::SND_MARINE_FIRE
+	);
 }
 
 //마린과 장애물 충돌 검사
@@ -678,15 +761,27 @@ void GamePlayer::Render(
 	float cameraZoom
 )
 {
+	unsigned long long currentTime =
+		GetTickCount64();
+
 	//총알 출력
 	for (int i = 0; i < (int)m_bullets.size(); i++)
 	{
-		VEC2 bulletPosition{
-			(m_bullets[i].x - cameraX)
-				* cameraZoom,
+		//총알 이미지를 좌표 한가운데에 맞춰 그린다
+		float bulletDrawW =
+			(float)g2_TextureWidth(m_txBullet)
+			* 0.035f * cameraZoom;
 
-			(m_bullets[i].y - cameraY)
-				* cameraZoom
+		float bulletDrawH =
+			(float)g2_TextureHeight(m_txBullet)
+			* 0.035f * cameraZoom;
+
+		VEC2 bulletPosition{
+			(m_bullets[i].x - cameraX) * cameraZoom
+				- bulletDrawW * 0.5f,
+
+			(m_bullets[i].y - cameraY) * cameraZoom
+				- bulletDrawH * 0.5f
 		};
 
 		VEC2 bulletScale{
@@ -719,17 +814,272 @@ void GamePlayer::Render(
 			* cameraZoom
 	};
 
+	//사망 연출
+	if (m_isDead)
+	{
+		int deathFrame =
+			(int)(
+				(currentTime - m_deathStartTime)
+				/ DEATH_FRAME_TIME
+				);
+
+		if (deathFrame > 4)
+		{
+			deathFrame = 4;
+		}
+
+		if (m_txDeath[deathFrame] != -1)
+		{
+			//마지막 장면은 서서히 옅어지게 한다
+			unsigned long long elapsed =
+				currentTime - m_deathStartTime;
+
+			unsigned long long fadeStart =
+				DEATH_FRAME_TIME * 5;
+
+			unsigned long alpha = 255;
+
+			if (elapsed > fadeStart)
+			{
+				unsigned long long fade =
+					elapsed - fadeStart;
+
+				if (fade >= 600)
+				{
+					alpha = 40;
+				}
+				else
+				{
+					alpha =
+						(unsigned long)(255 - (fade * 215) / 600);
+				}
+			}
+
+			unsigned long deathColor =
+				(alpha << 24) | 0x00FFFFFF;
+
+			g2_Draw2D(
+				m_txDeath[deathFrame],
+				nullptr,
+				&marinePosition,
+				&marineScale,
+				nullptr,
+				0.0f,
+				deathColor
+			);
+		}
+
+		return;
+	}
+
+	//최근에 쐈으면 사격 자세, 아니면 이동 자세
+	bool isShooting =
+		(currentTime - m_lastShotTime)
+		< ATTACK_POSE_TIME;
+
 	int textureIndex =
 		m_facingDir * 2
 		+ m_moveFrame;
 
+	int marineTexture =
+		isShooting
+		? m_txAttack[textureIndex]
+		: m_txMove[textureIndex];
+
+	//사격 이미지가 없으면 이동 이미지로 대체
+	if (marineTexture == -1)
+	{
+		marineTexture =
+			m_txMove[textureIndex];
+	}
+
+	//스팀팩 중에는 붉게 달아오른 색으로 그린다
+	unsigned long marineColor =
+		IsStimActive()
+		? 0xFFFF9A8A
+		: 0xFFFFFFFF;
+
 	//마린 출력
 	g2_Draw2D(
-		m_txMove[textureIndex],
+		marineTexture,
 		nullptr,
 		&marinePosition,
-		&marineScale
+		&marineScale,
+		nullptr,
+		0.0f,
+		marineColor
 	);
+
+	//총구 화염 출력
+	if (
+		m_txMuzzleFlash != -1 &&
+		(currentTime - m_lastShotTime) < MUZZLE_FLASH_TIME
+		)
+	{
+		float flashSourceW =
+			(float)g2_TextureWidth(m_txMuzzleFlash);
+
+		float flashSourceH =
+			(float)g2_TextureHeight(m_txMuzzleFlash);
+
+		if (flashSourceW > 0.0f && flashSourceH > 0.0f)
+		{
+			//화면에서 약 26픽셀 크기로 보이게 맞춘다
+			float flashSize = 26.0f * cameraZoom;
+
+			VEC2 flashScale{
+				flashSize / flashSourceW,
+				flashSize / flashSourceH
+			};
+
+			VEC2 flashPosition{
+				(m_muzzleFlashX - cameraX) * cameraZoom
+					- flashSize * 0.5f,
+
+				(m_muzzleFlashY - cameraY) * cameraZoom
+					- flashSize * 0.5f
+			};
+
+			g2_Draw2D(
+				m_txMuzzleFlash,
+				nullptr,
+				&flashPosition,
+				&flashScale
+			);
+		}
+	}
+}
+
+//피격 처리
+int GamePlayer::Damage(int damage)
+{
+	//이미 죽었으면 더 이상 처리하지 않는다
+	if (m_isDead)
+	{
+		return 0;
+	}
+
+	m_lastHitTime =
+		GetTickCount64();
+
+	int remainHp =
+		GameCharacter::Damage(damage);
+
+	if (remainHp <= 0)
+	{
+		m_isDead = true;
+
+		m_deathStartTime =
+			GetTickCount64();
+
+		GameSound::Play(
+			GameSound::SND_MARINE_DEATH
+		);
+	}
+	else
+	{
+		//피격음이 너무 겹치지 않게 간격을 둔다
+		GameSound::PlayThrottled(
+			GameSound::SND_MARINE_HURT,
+			180
+		);
+	}
+
+	return remainHp;
+}
+
+bool GamePlayer::IsDead() const
+{
+	return m_isDead;
+}
+
+//사망 연출이 끝났는지
+bool GamePlayer::IsDeathAnimFinished() const
+{
+	if (!m_isDead)
+	{
+		return false;
+	}
+
+	return (GetTickCount64() - m_deathStartTime)
+		> (DEATH_FRAME_TIME * 5 + 400);
+}
+
+//스팀팩 사용
+void GamePlayer::UseStimPack()
+{
+	if (m_isDead)
+	{
+		return;
+	}
+
+	unsigned long long currentTime =
+		GetTickCount64();
+
+	//아직 재사용 대기 중
+	if (currentTime < m_stimReadyTime)
+	{
+		return;
+	}
+
+	//체력을 지불할 수 없으면 사용하지 못한다
+	if (m_hp <= STIM_HP_COST)
+	{
+		return;
+	}
+
+	m_hp -= STIM_HP_COST;
+
+	m_stimEndTime = currentTime + STIM_DURATION;
+	m_stimReadyTime = currentTime + STIM_COOLDOWN;
+
+	//이동 속도와 연사 속도를 올린다
+	m_moveSpeed = BASE_MOVE_SPEED * 1.5f;
+	m_fireInterval = BASE_FIRE_INTERVAL / 2;
+
+	GameSound::Play(
+		GameSound::SND_MARINE_STIM
+	);
+}
+
+bool GamePlayer::IsStimActive() const
+{
+	if (m_stimEndTime == 0)
+	{
+		return false;
+	}
+
+	return GetTickCount64() < m_stimEndTime;
+}
+
+bool GamePlayer::IsStimReady() const
+{
+	if (m_isDead)
+	{
+		return false;
+	}
+
+	return GetTickCount64() >= m_stimReadyTime;
+}
+
+float GamePlayer::GetStimRemainSeconds() const
+{
+	if (!IsStimActive())
+	{
+		return 0.0f;
+	}
+
+	return (float)(m_stimEndTime - GetTickCount64()) / 1000.0f;
+}
+
+unsigned long long GamePlayer::GetLastHitTime() const
+{
+	return m_lastHitTime;
+}
+
+int GamePlayer::GetBulletCount() const
+{
+	return (int)m_bullets.size();
 }
 
 //마린 리소스 해제
@@ -740,31 +1090,38 @@ int GamePlayer::Destroy()
 	{
 		if (m_txMove[i] != -1)
 		{
-			g2_TextureRelease(
-				m_txMove[i]
-			);
-
+			g2_TextureRelease(m_txMove[i]);
 			m_txMove[i] = -1;
+		}
+
+		if (m_txAttack[i] != -1)
+		{
+			g2_TextureRelease(m_txAttack[i]);
+			m_txAttack[i] = -1;
+		}
+	}
+
+	//사망 이미지 해제
+	for (int i = 0; i < 5; i++)
+	{
+		if (m_txDeath[i] != -1)
+		{
+			g2_TextureRelease(m_txDeath[i]);
+			m_txDeath[i] = -1;
 		}
 	}
 
 	//총알 이미지 해제
 	if (m_txBullet != -1)
 	{
-		g2_TextureRelease(
-			m_txBullet
-		);
-
+		g2_TextureRelease(m_txBullet);
 		m_txBullet = -1;
 	}
 
 	//총구 화염 이미지 해제
 	if (m_txMuzzleFlash != -1)
 	{
-		g2_TextureRelease(
-			m_txMuzzleFlash
-		);
-
+		g2_TextureRelease(m_txMuzzleFlash);
 		m_txMuzzleFlash = -1;
 	}
 
@@ -772,12 +1129,16 @@ int GamePlayer::Destroy()
 
 	return 0;
 }
+
 //총알과 적 충돌 검사
 int GamePlayer::CheckBulletHit(
 	float x,
 	float y,
 	float width,
-	float height
+	float height,
+	float* outHitX,
+	float* outHitY,
+	int maxOut
 )
 {
 	int hitCount = 0;
@@ -797,6 +1158,17 @@ int GamePlayer::CheckBulletHit(
 			m_bullets[i].y <= y + height
 			)
 		{
+			//맞은 위치를 돌려준다
+			if (
+				outHitX != nullptr &&
+				outHitY != nullptr &&
+				hitCount < maxOut
+				)
+			{
+				outHitX[hitCount] = m_bullets[i].x;
+				outHitY[hitCount] = m_bullets[i].y;
+			}
+
 			//맞은 총알 삭제
 			m_bullets.erase(
 				m_bullets.begin() + i

@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <Import Project="packages\glc2d.0.1.0.8\build\native\glc2d.props" Condition="Exists('packages\glc2d.0.1.0.8\build\native\glc2d.props')" />
   <ItemGroup Label="ProjectConfigurations">
@@ -133,6 +133,7 @@
     <ClCompile Include="GameNpc.cpp" />
     <ClCompile Include="GamePlayer.cpp" />
     <ClCompile Include="GameScene.cpp" />
+    <ClCompile Include="GameSound.cpp" />
     <ClCompile Include="GameTime.cpp" />
     <ClCompile Include="GraphicEngine.cpp" />
     <ClCompile Include="SceneBegin.cpp" />
@@ -153,6 +154,7 @@
     <ClInclude Include="GameNpc.h" />
     <ClInclude Include="GamePlayer.h" />
     <ClInclude Include="GameScene.h" />
+    <ClInclude Include="GameSound.h" />
     <ClInclude Include="GameTime.h" />
     <ClInclude Include="GraphicEngine.h" />
     <ClInclude Include="packages\glc2d.0.1.0.8\build\native\include\glc2d.h" />

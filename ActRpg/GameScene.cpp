@@ -1,7 +1,5 @@
 ﻿#include <glc2d.h>
 #include <windows.h>
-#include <chrono>
-#include <thread>
 #include "GameScene.h"
 #include "GameInput.h"
 
@@ -10,9 +8,18 @@ GameScene::GameScene()
 	m_message = "Game Scene";
 }
 
+GameScene::~GameScene()
+{
+}
+
 int GameScene::Init()
 {
-	m_font1 = g2_FontCreate("netmarble Medium", 64);
+	//씬을 다시 들어올 때마다 폰트를 새로 만들지 않는다
+	if (m_font1 == -1)
+	{
+		m_font1 = g2_FontCreate("netmarble Medium", 64);
+	}
+
 	return 0;
 }
 
@@ -23,13 +30,6 @@ int GameScene::Destroy()
 
 int GameScene::Update()
 {
-	auto keyEvent = GetGameInput()->GetKeyState(VK_RIGHT);
-	if (keyEvent == EInput::EINPUT_DOWN)
-	{
-		// next window
-	}
-	std::this_thread::sleep_for(std::chrono::milliseconds(100));
-
 	return 0;
 }
 
